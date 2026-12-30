@@ -1,0 +1,228 @@
+{
+  "version": 1,
+  "title": "Con mèo và ổ bánh mì",
+  "fps": 30,
+  "subtitles": true,
+  "scenes": [
+    {
+      "id": "s1",
+      "name": "Bếp buổi sáng",
+      "background": "kitchen",
+      "objects": [
+        {
+          "id": "ti",
+          "asset": "ti",
+          "x": 700,
+          "y": 1000,
+          "size": 1,
+          "flip": false,
+          "face": "normal"
+        },
+        {
+          "id": "bread",
+          "asset": "bread",
+          "x": 1560,
+          "y": 780,
+          "size": 1,
+          "flip": false,
+          "face": "normal"
+        },
+        {
+          "id": "muop",
+          "asset": "muop",
+          "x": 1720,
+          "y": 1000,
+          "size": 1,
+          "flip": false,
+          "face": "normal"
+        }
+      ],
+      "lines": [
+        {
+          "id": "l1",
+          "who": "narrator",
+          "text": "Sáng nay, Tí có một ổ bánh mì thật to.",
+          "seconds": 4
+        },
+        {
+          "id": "l2",
+          "who": "ti",
+          "text": "Thơm quá! Ăn thôi!",
+          "seconds": 2.5
+        },
+        {
+          "id": "l3",
+          "who": "narrator",
+          "text": "Nhưng con Mướp cũng đang đói.",
+          "seconds": 3.5
+        }
+      ],
+      "actions": [
+        {
+          "id": "a1",
+          "target": "ti",
+          "motion": "walkIn",
+          "line": "l1",
+          "at": 0,
+          "seconds": 2
+        },
+        {
+          "id": "a2",
+          "target": "bread",
+          "motion": "popIn",
+          "line": "l1",
+          "at": 2.2,
+          "seconds": 0.5
+        },
+        {
+          "id": "a3",
+          "target": "ti",
+          "motion": "jump",
+          "line": "l2",
+          "at": 0,
+          "seconds": 1.3,
+          "face": "happy"
+        },
+        {
+          "id": "a4",
+          "target": "muop",
+          "motion": "popIn",
+          "line": "l3",
+          "at": 0,
+          "seconds": 0.5
+        },
+        {
+          "id": "a5",
+          "target": "muop",
+          "motion": "runTo",
+          "line": "l3",
+          "at": 1.6,
+          "seconds": 0.9,
+          "toX": 1580,
+          "toY": 1000
+        },
+        {
+          "id": "a6",
+          "target": "muop",
+          "motion": "runTo",
+          "line": "l3",
+          "at": 2.7,
+          "seconds": 0.9,
+          "toX": 2250,
+          "toY": 1000
+        },
+        {
+          "id": "a7",
+          "target": "bread",
+          "motion": "runTo",
+          "line": "l3",
+          "at": 2.7,
+          "seconds": 0.9,
+          "toX": 2150,
+          "toY": 900
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "name": "Ngoài sân",
+      "background": "yard",
+      "objects": [
+        {
+          "id": "ti",
+          "asset": "ti",
+          "x": 560,
+          "y": 1010,
+          "size": 1,
+          "flip": false,
+          "face": "surprised"
+        },
+        {
+          "id": "muop",
+          "asset": "muop",
+          "x": 1420,
+          "y": 1000,
+          "size": 1,
+          "flip": false,
+          "face": "normal"
+        }
+      ],
+      "lines": [
+        {
+          "id": "l4",
+          "who": "ti",
+          "text": "Ơ, bánh mì của tui đâu rồi?",
+          "seconds": 3
+        },
+        {
+          "id": "l5",
+          "who": "narrator",
+          "text": "Ngoài sân, thủ phạm đang ngủ ngon lành.",
+          "seconds": 4
+        },
+        {
+          "id": "l6",
+          "who": "ti",
+          "text": "Mướp! Trả đây!",
+          "seconds": 2.5
+        }
+      ],
+      "actions": [
+        {
+          "id": "b1",
+          "target": "ti",
+          "motion": "shake",
+          "line": "l4",
+          "at": 0,
+          "seconds": 0.8
+        },
+        {
+          "id": "b2",
+          "target": "muop",
+          "motion": "breathe",
+          "line": "l5",
+          "at": 0,
+          "seconds": 4
+        },
+        {
+          "id": "b3",
+          "target": "ti",
+          "motion": "shake",
+          "line": "l6",
+          "at": 0,
+          "seconds": 1.2,
+          "face": "angry"
+        },
+        {
+          "id": "b4",
+          "target": "muop",
+          "motion": "jump",
+          "line": "l6",
+          "at": 0.5,
+          "seconds": 0.9
+        },
+        {
+          "id": "b5",
+          "target": "muop",
+          "motion": "runTo",
+          "line": "l6",
+          "at": 1.5,
+          "seconds": 0.9,
+          "toX": 2250,
+          "toY": 1000
+        },
+        {
+          "id": "b6",
+          "target": "ti",
+          "motion": "runTo",
+          "line": "l6",
+          "at": 1.8,
+          "seconds": 1.2,
+          "toX": 2250,
+          "toY": 1010,
+          "face": "angry"
+        }
+      ]
+    }
+  ]
+}
