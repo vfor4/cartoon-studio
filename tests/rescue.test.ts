@@ -4,7 +4,7 @@ import { loadLibrary } from '../src/engine';
 import { forgetProject, keepProject, keptProjects, openSaved } from '../src/studio/rescue';
 
 const lib = await loadLibrary('public/library', async (p) => JSON.parse(readFileSync(p, 'utf8')));
-const demo = readFileSync('public/projects/demo.json', 'utf8');
+const demo = readFileSync('tests/data/demo.json', 'utf8');
 const broken = demo.replace('"asset": "ti"', '"asset": "gone"');
 
 function fakeStorage(full = false) {

@@ -1,5 +1,6 @@
 // Make a character: one box for each picture. Drop pictures in, see at once how they look.
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { CopyButton } from './CopyButton';
 import { ACTIONS, actionInfo, actionsOf, splitName, type AssetDef, type Project } from '../engine';
 import { ConfirmButton } from './ConfirmButton';
 import { cleanFile, mirrored, placed, withPicture, withoutPicture, type Cleaned } from './characters';
@@ -25,30 +26,21 @@ function Preview({ def, action, one }: { def: AssetDef; action: string; one?: st
   return <div className="preview" style={{ backgroundColor: DOTS }}>{now !== 'stand' && picture('stand', true)}{picture(now)}</div>;
 }
 
-function CopyPrompt({ name }: { name: string }) {
-  const [state, setState] = useState<'' | 'copied' | 'show'>('');
-  useEffect(() => { if (state !== 'copied') return; const t = setTimeout(() => setState(''), 1800); return () => clearTimeout(t); }, [state]);
-  return (<>
-    <button className="copy" title={promptFor(name)} onClick={async () => {
-      try { await navigator.clipboard.writeText(promptFor(name)); setState('copied'); } catch { setState(state === 'show' ? '' : 'show'); }
-    }}>{state === 'copied' ? 'Copied ✓' : 'Copy prompt'}</button>
-    {state === 'show' && <textarea readOnly autoFocus rows={6} value={promptFor(name)} aria-label="Prompt" onFocus={(e) => e.target.select()} />}
-  </>);
-}
+const CopyPrompt = ({ name }: { name: string }) => <CopyButton className="copy" label="Copy prompt" title={promptFor(name)} text={() => promptFor(name)} />;
 
 /** A picture whose name does not say what it shows. */
 interface Waiting { id: number; file: string; url: string; picture: Cleaned }
 
-export function CharacterEditor({ own, def, project, busy, work, onSave, onCreate, onRemove, onNotes }: {
-  /** The character to change. null = a new one, or a built-in one (then `def` is there). */
-  own: Character | null; def: AssetDef | null; project: Project; busy: boolean;
+export function CharacterEditor({ own, project, busy, work, onSave, onCreate, onRemove, onNotes }: {
+  /** The character to change. null = a new one. */
+  own: Character | null; project: Project; busy: boolean;
   work: (job: () => Promise<void>) => void;
   onSave: (c: Character) => Promise<void>;
   onCreate: (name: string, pictures: Character['pictures']) => Promise<Character>;
   onRemove: () => void;
   onNotes: (title: string, items: string[]) => void;
 }) {
-  const isNew = !own && !def;
+  const isNew = !own;
   const [name, setName] = useState('');
   const [drafts, setDrafts] = useState<Character['pictures']>({}); // before there is a "stand"
   const [waiting, setWaiting] = useState<Waiting[]>([]);
@@ -57,10 +49,9 @@ export function CharacterEditor({ own, def, project, busy, work, onSave, onCreat
   const [mine, setMine] = useState('');
   const next = useRef(1);
   const pictures = own?.pictures ?? drafts;
-  const shown: AssetDef = useMemo(() => def ?? { id: '', name, role: 'character', height: 640,
-    pictures: Object.fromEntries(Object.entries(drafts).map(([k, p]) => [k, { ...p, image: urlOf(p.image) }])) }, [def, drafts, name]);
+  const shown: AssetDef = useMemo(() => ({ id: own?.id ?? '', name: own?.name ?? name, role: 'character', height: own?.height ?? 640,
+    pictures: Object.fromEntries(Object.entries(pictures).map(([k, p]) => [k, { ...p, image: urlOf(p.image) }])) }), [own, pictures, name]);
   const has = (n: string) => !!shown.pictures[n];
-  const locked = !!def && !own;
   const current = has(picked) ? picked : has('stand') ? 'stand' : Object.keys(shown.pictures)[0];
 
   /** Puts clean pictures into their boxes. "stand" goes first: the others are measured against it. */
@@ -93,13 +84,13 @@ export function CharacterEditor({ own, def, project, busy, work, onSave, onCreat
   const drop = (box: string) => ({
     onDragOver: (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); setOver(box || 'all'); },
     onDragLeave: () => setOver(''),
-    onDrop: (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); setOver(''); const files = [...e.dataTransfer.files]; if (files.length && !busy && !locked) add(files, box || undefined); },
+    onDrop: (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); setOver(''); const files = [...e.dataTransfer.files]; if (files.length && !busy) add(files, box || undefined); },
   });
 
   const slot = (n: string, extra = false) => {
     const p = shown.pictures[n];
     return (
-      <div key={n} className={`slot ${p ? 'full' : ''} ${over === n ? 'over' : ''} ${current === n && p ? 'on' : ''}`} data-slot={n} {...(locked ? {} : drop(n))}>
+      <div key={n} className={`slot ${p ? 'full' : ''} ${over === n ? 'over' : ''} ${current === n && p ? 'on' : ''}`} data-slot={n} {...drop(n)}>
         {p ? <button className="show" onClick={() => setPicked(n)} aria-label={`Look at ${pictureLabel(n)}`}><img src={p.image} alt="" /></button>
           : <label className={`show ${busy ? 'off' : ''}`}><span>+</span><input type="file" accept={IMAGE_TYPES} disabled={busy} aria-label={`Add ${pictureLabel(n)}`}
             onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) add(f, n); }} /></label>}
@@ -117,7 +108,7 @@ export function CharacterEditor({ own, def, project, busy, work, onSave, onCreat
   };
   const standard = GROUPS.flatMap((g) => g.slots.map((s) => s.name));
   const others = Object.keys(shown.pictures).filter((n) => !standard.includes(n));
-  const chosen = current && !locked ? pictures[current] : undefined;
+  const chosen = current ? pictures[current] : undefined;
   const change = (fn: (c: Character) => Character | Promise<Character>) => work(async () => {
     if (own) await onSave(await fn(own));
     else setDrafts((await fn({ kind: 'character', id: '', name, height: 640, pictures: drafts })).pictures);
@@ -129,10 +120,10 @@ export function CharacterEditor({ own, def, project, busy, work, onSave, onCreat
     <div className="editor" data-testid="character-editor">
       <div className="side">
         {current ? <Preview def={shown} action={splitName(current).action} one={undefined} /> : <div className="preview empty">Your character will stand here</div>}
-        {isNew || own ? <input aria-label="Name of the character" placeholder="Name of the character" key={own?.id ?? 'new'} defaultValue={own?.name ?? ''}
+        <input aria-label="Name of the character" placeholder="Name of the character" key={own?.id ?? 'new'} defaultValue={own?.name ?? ''}
           onChange={(e) => isNew && setName(e.target.value)}
           onBlur={(e) => { const v = e.target.value.trim(); if (own && v && v !== own.name) change((c) => ({ ...c, name: v })); }}
-          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /> : <b className="built">{def!.name} <small>built in</small></b>}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
         {chosen && current && (
           <div className="tools">
             <b>{pictureLabel(current)}</b>
@@ -151,14 +142,11 @@ export function CharacterEditor({ own, def, project, busy, work, onSave, onCreat
       </div>
 
       <div className="boxes">
-        {!locked && (
-          <label className={`dropzone ${over === 'all' ? 'over' : ''} ${busy ? 'off' : ''}`} {...drop('')}>
-            <b>{busy ? 'Working on your pictures…' : 'Drop all your pictures here, or click to choose them'}</b>
-            <span>One picture = one action. Files called stand, sit or walk-1 find their box. For other names the studio asks you.</span>
-            <input type="file" multiple accept={IMAGE_TYPES} disabled={busy} aria-label="Add pictures" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) add(f); }} />
-          </label>
-        )}
-        {locked && <p className="hint">This character is built in: you can use it, but not change it. Press <b>+ New character</b> to make your own.</p>}
+        <label className={`dropzone ${over === 'all' ? 'over' : ''} ${busy ? 'off' : ''}`} {...drop('')}>
+          <b>{busy ? 'Working on your pictures…' : 'Drop all your pictures here, or click to choose them'}</b>
+          <span>One picture = one action. Files called stand, sit or walk-1 find their box. For other names the studio asks you.</span>
+          <input type="file" multiple accept={IMAGE_TYPES} disabled={busy} aria-label="Add pictures" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) add(f); }} />
+        </label>
         {waiting.length > 0 && (
           <div className="waiting" role="group" aria-label="What do these pictures show?">
             <b>What do these pictures show?</b>
@@ -178,23 +166,21 @@ export function CharacterEditor({ own, def, project, busy, work, onSave, onCreat
           </div>
         )}
         {GROUPS.map((g) => {
-          const names = g.slots.flatMap((s) => { const m = more(s.name); return m ? [s.name, m] : [s.name]; }).filter((n) => !locked || has(n));
+          const names = g.slots.flatMap((s) => { const m = more(s.name); return m ? [s.name, m] : [s.name]; });
           return names.length > 0 && (
-            <section key={g.title}><h3>{g.title}</h3>{!locked && <p className="hint">{g.hint}</p>}
+            <section key={g.title}><h3>{g.title}</h3><p className="hint">{g.hint}</p>
               <div className="slots">{names.map((n) => slot(n, !standard.includes(n)))}</div></section>
           );
         })}
-        {(others.length > 0 || !locked) && (
-          <section><h3>{locked ? 'Other' : 'Your own actions'}</h3>
-            <div className="slots">
-              {others.map((n) => slot(n))}
-              {others.flatMap((n) => more(n) ?? []).map((n) => slot(n, true))}
-              {!locked && newName && !has(newName) && !standard.includes(newName) && slot(newName)}
-            </div>
-            {!locked && <label className="field own"><span>Name of a new action</span><input value={mine} placeholder="eat bread" aria-label="Name of a new action" onChange={(e) => setMine(e.target.value)} /></label>}
-            {!locked && newName && Object.hasOwn(ACTIONS, newName) && has(newName) && <p className="hint">This action already has a picture.</p>}
-          </section>
-        )}
+        <section><h3>Your own actions</h3>
+          <div className="slots">
+            {others.map((n) => slot(n))}
+            {others.flatMap((n) => more(n) ?? []).map((n) => slot(n, true))}
+            {newName && !has(newName) && !standard.includes(newName) && slot(newName)}
+          </div>
+          <label className="field own"><span>Name of a new action</span><input value={mine} placeholder="eat bread" aria-label="Name of a new action" onChange={(e) => setMine(e.target.value)} /></label>
+          {newName && Object.hasOwn(ACTIONS, newName) && has(newName) && <p className="hint">This action already has a picture.</p>}
+        </section>
       </div>
     </div>
   );

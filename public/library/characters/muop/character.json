@@ -2,7 +2,6 @@
  "id": "muop",
  "name": "Mướp",
  "height": 250,
- "looks": "left",
  "pictures": {
   "stand": { "file": "stand.svg", "size": [400, 360], "feet": 200, "tall": 1 }
  }

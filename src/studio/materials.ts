@@ -1,4 +1,4 @@
-// Your own materials: checked when they come in, stored in this browser, and added to the built-in library.
+// Your own materials: checked when they come in, and stored in this browser. All of them are the same kind of thing: nothing is built in.
 import { checkPictures, prop, type Library, type Picture as Drawing, type Project, type Vec } from '../engine';
 import { fromDataUrl, toDataUrl } from './files';
 import { upgradePacked } from './legacy';
@@ -27,12 +27,13 @@ export const isTaken = (lib: Library, kind: Material['kind'], list: Material[]) 
 const urls = new WeakMap<Blob, string>();
 export function urlOf(blob: Blob): string {
   let url = urls.get(blob);
-  if (!url) urls.set(blob, (url = URL.createObjectURL(blob)));
+  // the mark tells the engine that it can be drawn bigger and stay sharp
+  if (!url) urls.set(blob, (url = URL.createObjectURL(blob) + (blob.type === 'image/svg+xml' ? '#svg' : '')));
   return url;
 }
 
-export function mergeLibrary(base: Library, list: Material[]): Library {
-  const lib: Library = { assets: { ...base.assets }, backgrounds: { ...base.backgrounds } };
+export function libraryOf(list: Material[]): Library {
+  const lib: Library = { assets: {}, backgrounds: {} };
   for (const m of list) {
     const { id, name } = m;
     if (m.kind === 'background') lib.backgrounds[id] = { id, name, image: urlOf(m.image) };
@@ -134,7 +135,7 @@ function unpack(p: Packed): Material {
   throw new Error(`"${name}" is of an unknown kind`);
 }
 
-/** The backgrounds, pictures and characters of yours that this project uses. */
+/** The backgrounds, props and characters that this project uses. */
 export function materialsOf(project: Project, list: Material[]): Material[] {
   return list.filter((m) => m.kind !== 'music' && usedIn(project, m.kind === 'background' ? 'background' : 'asset', m.id).length > 0);
 }
@@ -143,7 +144,7 @@ export function materialsOf(project: Project, list: Material[]): Material[] {
  * Takes the materials out of an opened project file. One you already have is not added twice.
  * If its id means something else here, it gets a new id and the project is changed to match.
  */
-export async function importMaterials(project: Project, packed: unknown, list: Material[], base: Library): Promise<Material[]> {
+export async function importMaterials(project: Project, packed: unknown, list: Material[]): Promise<Material[]> {
   if (packed === undefined) return [];
   if (!Array.isArray(packed)) throw new Error('the materials are not a list');
   const content = async (m: Material) => JSON.stringify({ ...(await pack(m)), id: '' });
@@ -157,7 +158,7 @@ export async function importMaterials(project: Project, packed: unknown, list: M
     const kind = m.kind === 'background' ? 'background' : 'asset';
     let id = known.get(key);
     if (!id) {
-      const taken = isTaken(mergeLibrary(base, [...list, ...add]), m.kind, list);
+      const taken = isTaken(libraryOf([...list, ...add]), m.kind, list);
       id = /^[a-z0-9-]+$/.test(m.id) && !(m.id in {}) && !taken(m.id) ? m.id : freeId(m.name, taken);
       add.push({ ...m, id });
       known.set(key, id);
@@ -190,8 +191,12 @@ async function run<T>(mode: IDBTransactionMode, work: (s: IDBObjectStore) => IDB
   } finally { db.close(); }
 }
 
-export async function loadMaterials(): Promise<Material[]> {
-  const stored: any[] = await run('readonly', (s) => s.getAll()).catch(() => []);
+const GIVEN = 'given';
+
+/** `given`: the things from the start that this browser already got (also when they were deleted later). */
+export async function loadMaterials(): Promise<{ list: Material[]; given: string[] }> {
+  const all: any[] = await run('readonly', (s) => s.getAll()).catch(() => []);
+  const stored = all.filter((m) => m.kind !== GIVEN), given: string[] = all.find((m) => m.kind === GIVEN)?.keys ?? [];
   const isOld = (m: any) => m.kind === 'puppet' || (m.kind === 'sprite' && m.role === 'character');
   const list: Material[] = stored.filter((m) => !isOld(m));
   // Characters from before are made into the new kind once. The old record stays, in case something is wrong.
@@ -203,8 +208,9 @@ export async function loadMaterials(): Promise<Material[]> {
       await storeMaterial(m);
     } catch (e) { console.warn(`The old character "${old.name}" could not be changed`, e); }
   }
-  return list;
+  return { list, given };
 }
+export const storeGiven = (keys: string[]) => run('readwrite', (s) => s.put({ kind: GIVEN, keys }, GIVEN)).catch(() => undefined);
 
 /** Returns false when the browser did not store it. It then works only until the page is closed. */
 export async function storeMaterial(m: Material): Promise<boolean> {

@@ -1,7 +1,9 @@
 // Screen 2: write the story on the left, choose what we see on each line on the right.
 import { useState } from 'react';
 import { CAMERA, CAMERA_MOVES, EFFECTS, actionInfo, actionsOf, lineSeconds, type Action, type Buffers, type Effect, type Go, type Library, type Line, type Project, type Scene } from '../engine';
+import { CopyButton } from './CopyButton';
 import type { VoiceTarget } from './MaterialsScreen';
+import { AnswerError, promptForAI, readAnswer } from './director';
 import { sceneOf, setCameraMove } from './editing';
 import type { Store } from './store';
 import { PLACES, addShot, assetLabel, buildStory, parseStory, plain, setGo, setMotion, splitSentences, storyText, whoLabel } from './story';
@@ -19,6 +21,8 @@ export function StoryScreen({ store, lib, buffers, busy, work, draft, setDraft, 
   const { project } = store;
   const [choices, setChoices] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState<string[]>([]);
+  const [answer, setAnswer] = useState('');
+  const [problem, setProblem] = useState('');
   const built = storyText(project, lib);
   const text = draft ?? built;
   const changed = text !== built;
@@ -36,6 +40,20 @@ export function StoryScreen({ store, lib, buffers, busy, work, draft, setDraft, 
     setNotes([`The timeline has ${count(report.scenes, 'scene')} and ${count(report.lines, 'line')}. Now choose what we see on each line.`,
       ...(gone.length ? [`Removed: ${gone.join(' and ')}. Press Undo to get everything back.`] : []),
       ...(report.checkVoice.length ? [`These lines have new words but still the old voice file. Check them: ${report.checkVoice.map((t) => `"${t}"`).join(', ')}`] : [])]);
+  };
+
+  /** The plan of the AI becomes the project. When it is not good, nothing changes. */
+  const direct = () => {
+    try {
+      const { project: next, notes } = readAnswer(project, lib, text, choices, answer);
+      store.replace(next);
+      setDraft(null); setAnswer(''); setProblem('');
+      const all = next.scenes.reduce((n, s) => n + s.lines.length, 0), what = next.scenes.reduce((n, s) => n + s.actions.length, 0);
+      setNotes([`Your video has ${count(next.scenes.length, 'scene')}, ${count(all, 'line')} and ${count(what, 'action')} now. Click a line number to see it. Change here what you don't like, or press Undo.`, ...notes]);
+    } catch (e) {
+      if (!(e instanceof AnswerError)) console.error(e);
+      setProblem(e instanceof AnswerError ? e.message : 'This answer cannot be used. Ask the AI for a new one.');
+    }
   };
 
   const edit = (scene: Scene, fn: (s: Scene, p: Project) => void) => store.change((p) => fn(sceneOf(p, scene.id), p));
@@ -147,12 +165,20 @@ export function StoryScreen({ store, lib, buffers, busy, work, draft, setDraft, 
           <button className="export" disabled={!changed || !lines || story.unknown.some((n) => !choices[plain(n)])} onClick={build}>Build the timeline</button>
           {changed && <button onClick={() => { setDraft(null); setNotes([]); }}>Forget my changes</button>}
         </div>
+        <details className="ask" open>
+          <summary>Let an AI choose the shots</summary>
+          <p className="hint">1. Copy the question and paste it into your AI chat (Claude, Gemini, ChatGPT…).<br />2. Copy its answer and paste it here. Your words stay as you wrote them.</p>
+          <CopyButton label="Copy for AI" disabled={!lines} title="Your story, your characters and what they can do" text={() => promptForAI(text, lib, choices)} />
+          <textarea aria-label="Answer of the AI" placeholder="Paste the answer here" spellCheck={false} value={answer} onChange={(e) => { setAnswer(e.target.value); setProblem(''); }} />
+          {problem && <p className="notes" role="alert">{problem}</p>}
+          <button className="export" disabled={!answer.trim() || !lines} onClick={direct}>Use the answer</button>
+        </details>
         <p className="hint">{changed ? `Not built yet: ${count(story.scenes.length, 'scene')}, ${count(lines, 'line')}.` : 'The timeline matches this text.'}</p>
       </section>
       <section className="card shots">
         <h3>Shot list: you choose what happens on each line</h3>
         {notes.length > 0 && <div className="notes" role="status"><button onClick={() => setNotes([])} aria-label="Close">×</button>{notes.map((n, i) => <p key={i}>{n}</p>)}</div>}
-        {changed && !notes.length && <div className="notes">You changed the text. Press <b>Build the timeline</b> to see your changes here.</div>}
+        {changed && !notes.length && <div className="notes">You changed the text. Press <b>Build the timeline</b> to see your changes here, or let an AI choose the shots.</div>}
         <div className="shot-row head"><span>#</span><span>Who</span><span>Says</span><span>What we see</span><span>Voice</span></div>
         {project.scenes.map((scene, i) => {
           const before = scene.actions.filter((a) => !a.line);

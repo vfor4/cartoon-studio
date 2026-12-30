@@ -4,7 +4,7 @@ import { buildTimeline, evaluate, loadLibrary, validateProject, type Project } f
 import { addShot, buildStory, parseStory, setGo, setMotion, splitSentences, storyText } from '../src/studio/story';
 
 const lib = await loadLibrary('public/library', async (p) => JSON.parse(readFileSync(p, 'utf8')));
-const demo = (): Project => JSON.parse(readFileSync('public/projects/demo.json', 'utf8'));
+const demo = (): Project => JSON.parse(readFileSync('tests/data/demo.json', 'utf8'));
 const build = (p: Project, text: string, choices = {}) => buildStory(p, parseStory(text, lib, choices).scenes, lib);
 const who = (text: string, choices = {}) => parseStory(text, lib, choices).scenes.flatMap((s) => s.lines.map((l) => [l.who.asset, l.text]));
 

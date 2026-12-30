@@ -5,7 +5,7 @@ import { removeObject } from '../src/studio/editing';
 import { addShot, buildStory, parseStory, storyText } from '../src/studio/story';
 
 const lib = await loadLibrary('public/library', async (p) => JSON.parse(readFileSync(p, 'utf8')));
-const demo = (): Project => JSON.parse(readFileSync('public/projects/demo.json', 'utf8'));
+const demo = (): Project => JSON.parse(readFileSync('tests/data/demo.json', 'utf8'));
 
 /** One 10 second scene with Tí at x = 700 and these actions. */
 function scene(...actions: Partial<Action>[]): Project {

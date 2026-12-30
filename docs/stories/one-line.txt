@@ -1,0 +1,16 @@
+# Văn phòng, chiều thứ Sáu
+Người kể: Năm giờ chiều thứ Sáu, cả văn phòng chuẩn bị về.
+Duy: Xong rồi! Em sửa có một dòng thôi, đưa lên luôn nha anh?
+Phước: Khoan! Chiều thứ Sáu không ai đưa code lên hết!
+Duy: Có một dòng thôi mà anh. Có gì đâu mà sợ!
+Người kể: Duy bấm nút. Ba giây sau, cả hệ thống sập.
+Phước: Trời ơi! Khách hàng đang gọi kìa!
+Duy: Nhưng mà... em sửa có một dòng thôi mà!
+
+# Văn phòng, mười giờ đêm
+Người kể: Mười giờ đêm, hai người vẫn chưa tìm ra lỗi.
+Phước: Anh đọc dòng đó một trăm lần rồi. Nó đúng mà!
+Tí: Dạ, hai anh ơi, cho em hỏi chút.
+Tí: Hồi chiều em rút sợi dây này để sạc điện thoại, có sao không anh?
+Phước: Sợi dây đó... là của máy chủ mà!
+Duy: Thấy chưa anh! Em đã nói có một dòng thôi mà!

@@ -1,26 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { buildTimeline, goesOut, loadLibrary, missingSounds, playClips, sceneAt, soundClips, validateProject,
-  type AudioRef, type Buffers, type Library, type Project } from '../engine';
+import { buildTimeline, goesOut, missingSounds, playClips, sceneAt, soundClips, validateProject,
+  type AudioRef, type Buffers, type Project } from '../engine';
 import { StageRenderer } from '../engine/render';
-import { addObject, sceneOf, type Selection } from './editing';
+import { addObject, emptyProject, sceneOf, type Selection } from './editing';
 import { ConfirmButton } from './ConfirmButton';
 import { ExportDialog } from './ExportDialog';
 import { decodeSound, fromDataUrl, loadSound, newId, projectFile, putAudio, saveFile } from './files';
-import { importMaterials, loadMaterials, materialKey, materialsOf, mergeLibrary, pack, storeMaterial, dropMaterial, type Material } from './materials';
+import { importMaterials, loadMaterials, materialKey, materialsOf, libraryOf, pack, storeGiven, storeMaterial, dropMaterial, type Material } from './materials';
 import { MaterialsScreen, type VoiceTarget } from './MaterialsScreen';
 import { ScenesPanel } from './Panels';
 import { Properties } from './Properties';
 import { forgetProject, keepProject, keptProjects, openSaved } from './rescue';
 import { upgradeProject } from './upgrade';
 import { Stage } from './Stage';
+import { lostBy, neverGiven, starterMaterials } from './starter';
 import { savedText, useDraft, useProject } from './store';
 import { StoryScreen } from './StoryScreen';
 import { Timeline } from './Timeline';
 
 interface Loaded {
-  /** The built-in library, and your own materials. */
-  base: Library; materials: Material[];
-  renderer: StageRenderer; project: Project; demo: Project;
+  materials: Material[];
+  renderer: StageRenderer; project: Project;
   /** Saved projects that could not be opened, newest last. */
   kept: string[];
   notice: string;
@@ -32,19 +32,44 @@ const readJson = async (path: string) => {
   return r.json().catch(() => { throw new Error(`${path} is missing or is not a correct JSON file`); });
 };
 
+const readPicture = async (path: string) => {
+  const r = await fetch(path);
+  // a server may answer with a page when a file is missing
+  if (!r.ok || !r.headers.get('content-type')?.startsWith('image/')) throw new Error(`Cannot read ${path}`);
+  return r.blob();
+};
+const starters = (wanted: Parameters<typeof starterMaterials>[3]) => starterMaterials('library', readJson, readPicture, wanted);
+
+/** The materials of this browser. The first time it gets the ones to start with. */
+async function openMaterials(): Promise<Material[]> {
+  const { list, given } = await loadMaterials();
+  const fresh = await starters(neverGiven(given, list));
+  if (!fresh.length) return list;
+  const stored = await Promise.all(fresh.map(storeMaterial));
+  if (!stored.includes(false)) await storeGiven([...given, ...fresh.map(materialKey)]);
+  return [...list, ...fresh];
+}
+
 let loading: Promise<Loaded> | null = null;
 async function load(): Promise<Loaded> {
-  const base = await loadLibrary('library', readJson);
-  const materials = await loadMaterials();
-  const lib = mergeLibrary(base, materials);
-  const demo = (await readJson('projects/demo.json')) as Project;
+  let materials = await openMaterials();
   const raw = savedText();
-  const saved = openSaved(raw, lib);
+  // A project may use something from the start that was deleted since: bring it back.
+  const bringBack = async (p: Project) => {
+    const back = await starters(lostBy(p, materials));
+    await Promise.all(back.map(storeMaterial));
+    materials = [...materials, ...back];
+  };
+  try { await bringBack(JSON.parse(raw ?? 'null')); } catch { /* damaged: openSaved tells it */ }
+  const saved = openSaved(raw, libraryOf(materials));
+  const project = saved.project ?? emptyProject(Object.keys(libraryOf(materials).backgrounds)[0] ?? 'kitchen');
+  await bringBack(project); // when there is no background at all
+  const lib = libraryOf(materials);
   let kept: string[] = [], notice = '';
   if (raw && saved.problems.length) {
     const stored = keepProject(raw, localStorage);
     kept = [raw];
-    notice = `Your last project could not be opened, so the example is shown. ${saved.problems.slice(0, 3).join(' ')}`
+    notice = `Your last project could not be opened, so this is an empty one. ${saved.problems.slice(0, 3).join(' ')}`
       + (stored ? '' : ' The browser has no room to keep it: download it now.');
   }
   try { kept = [...new Set([...keptProjects(localStorage), ...kept])]; } catch { /* storage is off */ }
@@ -53,7 +78,7 @@ async function load(): Promise<Loaded> {
     const more = renderer.problems.length - 3;
     notice = `${notice} Some pictures are missing and are not drawn. ${renderer.problems.slice(0, 3).join('; ')}${more > 0 ? `; and ${more} more` : ''}.`.trim();
   }
-  return { base, materials, demo, project: saved.project ?? demo, renderer, kept, notice };
+  return { materials, project, renderer, kept, notice };
 }
 
 export function App() {
@@ -65,11 +90,11 @@ export function App() {
   return <Studio {...data} />;
 }
 
-function Studio({ base, materials: stored, renderer, project: initial, demo, kept: keptAtStart, notice }: Loaded) {
+function Studio({ materials: stored, renderer, project: initial, kept: keptAtStart, notice }: Loaded) {
   const store = useProject(initial);
   const { project } = store;
   const [materials, setMaterials] = useState(stored);
-  const lib = useMemo(() => mergeLibrary(base, materials), [base, materials]);
+  const lib = useMemo(() => libraryOf(materials), [materials]);
   const [screen, setScreen] = useState<'materials' | 'story' | 'studio'>('studio');
   const [draft, setDraft] = useDraft();
   const [busy, setBusy] = useState(false);
@@ -198,7 +223,7 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
 
   /** Loads the pictures first, so the stage never draws something it does not have. */
   const showMaterials = async (next: Material[]) => {
-    await renderer.setLibrary(mergeLibrary(base, next));
+    await renderer.setLibrary(libraryOf(next));
     setMaterials(next);
   };
   const saveMaterials = async (items: Material[]) => {
@@ -254,9 +279,11 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
     try {
       const { files = {}, materials: packed, ...read } = JSON.parse(await file.text());
       let next = read, added: Material[];
-      try { added = await importMaterials(next, packed, materials, base); }
+      try { added = await importMaterials(next, packed, materials);
+        // files from before have no copy of the things from the start
+        added.push(...await starters(lostBy(next, [...materials, ...added]))); }
       catch (e) { return setMessage(`Cannot open this file: ${(e as Error).message}.`); }
-      const all = mergeLibrary(base, [...materials, ...added]);
+      const all = libraryOf([...materials, ...added]);
       next = upgradeProject(next, all);
       const problems = validateProject(next, all);
       if (problems.length) return setMessage(`Cannot open this file. ${problems.slice(0, 3).join(' ')}`);
@@ -287,7 +314,6 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
           <button onClick={store.redo} disabled={!store.canRedo}>Redo</button>
           <label className="upload small">Open<input type="file" accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; if (f) void openProject(f); e.target.value = ''; }} /></label>
           <button onClick={saveProject}>Save</button>
-          <button onClick={() => { store.replace(structuredClone(demo)); setDraft(null); select(null); seek(3); }} title="Go back to the example story (Undo brings yours back)">Example</button>
           <button disabled title="Phase 3">Ask AI (later)</button>
           <button className="export" onClick={() => { stop(); setExporting(true); }}>Export video (MP4)</button>
         </div>

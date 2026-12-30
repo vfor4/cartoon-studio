@@ -58,8 +58,7 @@ export function MaterialsScreen({ lib, list, project, buffers, busy, save, remov
   const counts: Record<Group, number> = { Characters: characters.length, Backgrounds: backgrounds.length, 'Props (objects)': props.length,
     Voices: lines.length, Music: music.length };
 
-  const mine = (id: string, background = false) =>
-    list.find((m) => m.id === id && m.kind !== 'music' && (m.kind === 'background') === background);
+  const find = <K extends Material['kind']>(kind: K, id: string) => list.find((m) => m.kind === kind && m.id === id) as Extract<Material, { kind: K }>;
   const note = (title: string, items: string[]) => setNotes(items.length ? { title, items } : null);
 
   const addPictures = (files: File[], kind: 'background' | 'prop') => work(async () => {
@@ -114,20 +113,16 @@ export function MaterialsScreen({ lib, list, project, buffers, busy, save, remov
     <ConfirmButton label={scenes.length ? 'In use' : 'Delete'} disabled={busy || scenes.length > 0}
       title={scenes.length ? `Used in: ${scenes.join(', ')}` : 'Delete from this browser'} onConfirm={() => remove(m)} />
   );
-  const nameOf = (m: Material | undefined, name: string) => m
-    ? <Edit label="Name" value={name} onSave={(v) => work(() => save([{ ...m, name: v }]))} />
-    : <span><b>{name}</b> <small>built in</small></span>;
+  const nameOf = (m: Material) => <Edit label="Name" value={m.name} onSave={(v) => work(() => save([{ ...m, name: v }]))} />;
   const spriteRow = (a: AssetDef) => {
-    const m = mine(a.id);
+    const m = find('sprite', a.id);
     return (
       <div className="item" key={a.id}>
         <img src={assetPicture(lib, a.id)} alt="" />
-        {nameOf(m, a.name)}
-        {m?.kind === 'sprite' && (<>
-          <Edit label="Height on the stage (the stage is 1080 high)" type="number" value={m.height}
+        {nameOf(m)}
+        <Edit label="Height on the stage (the stage is 1080 high)" type="number" value={m.height}
             onSave={(v) => +v > 0 && work(() => save([{ ...m, height: +v }]))} />
-          {deleteButton(m, usedIn(project, 'asset', a.id))}
-        </>)}
+        {deleteButton(m, usedIn(project, 'asset', a.id))}
       </div>
     );
   };
@@ -138,7 +133,7 @@ export function MaterialsScreen({ lib, list, project, buffers, busy, save, remov
       <p className="hint">{hint}</p>
     </section>
   );
-  const own = character && mine(character.id);
+  const own = character ? find('character', character.id) : null;
 
   return (
     <div className="materials">
@@ -160,7 +155,7 @@ export function MaterialsScreen({ lib, list, project, buffers, busy, save, remov
               <img src={assetPicture(lib, c.id)} alt="" />{c.name}</button>)}
             {shown === NEW && <button className="on">New character</button>}
           </div>
-          <CharacterEditor key={editing} own={own?.kind === 'character' ? own : null} def={character ?? null}
+          <CharacterEditor key={editing} own={own}
             project={project} busy={busy} work={work} onSave={(c) => save([c])} onCreate={createCharacter}
             onRemove={() => { if (own) remove(own); open(''); }} onNotes={note} />
         </>)}
@@ -168,8 +163,8 @@ export function MaterialsScreen({ lib, list, project, buffers, busy, save, remov
           {section('Backgrounds', '1920×1080 or bigger · no characters inside',
             <Upload label="Upload" accept={IMAGE_TYPES} disabled={busy} onFiles={(f) => addPictures(f, 'background')} />,
             backgrounds.map((b) => {
-              const m = mine(b.id, true);
-              return <div className="item tall" key={b.id}><img src={b.image} alt="" />{nameOf(m, b.name)}{m && deleteButton(m, usedIn(project, 'background', b.id))}</div>;
+              const m = find('background', b.id);
+              return <div className="item tall" key={b.id}><img src={b.image} alt="" />{nameOf(m)}{deleteButton(m, usedIn(project, 'background', b.id))}</div>;
             }))}
           {section('Props (objects)', 'PNG or SVG with a transparent background',
             <Upload label="Upload" accept={IMAGE_TYPES} disabled={busy} onFiles={(f) => addPictures(f, 'prop')} />, props.map(spriteRow))}
@@ -190,7 +185,7 @@ export function MaterialsScreen({ lib, list, project, buffers, busy, save, remov
               {project.music && !music.some((m) => m.kind === 'music' && m.src === project.music!.src) && <p>In this video: {project.music.name}</p>}
               {music.map((m) => m.kind === 'music' && (
                 <div className="item" key={m.id}>
-                  {nameOf(m, m.name)}<small>{m.seconds.toFixed(0)} s</small>
+                  {nameOf(m)}<small>{m.seconds.toFixed(0)} s</small>
                   <button className={project.music?.src === m.src ? 'on' : ''} onClick={() => onMusic(m)}>{project.music?.src === m.src ? 'In this video' : 'Use'}</button>
                   {deleteButton(m)}
                 </div>

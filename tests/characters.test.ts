@@ -7,7 +7,7 @@ import { addAction, placeAt, queueOf, setQueue, slotFor, stateAt } from '../src/
 import { upgradeProject } from '../src/studio/upgrade';
 
 const lib = await loadLibrary('public/library', async (p) => JSON.parse(readFileSync(p, 'utf8')));
-const demo = (): Project => JSON.parse(readFileSync('public/projects/demo.json', 'utf8'));
+const demo = (): Project => JSON.parse(readFileSync('tests/data/demo.json', 'utf8'));
 
 describe('names of files', () => {
   it('finds the box from the name', () => {

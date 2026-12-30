@@ -161,7 +161,6 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; paddi
 .editor { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 16px; }
 .editor .side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .editor .side > input { width: 100%; text-align: center; font-weight: 600; }
-.editor .built { text-align: center; }
 .preview { position: relative; height: 230px; border-radius: 10px; overflow: hidden; container-type: size; border-bottom: 22px solid #c3cad8; }
 .preview img { position: absolute; bottom: 0; max-width: none; }
 .preview .ghost { opacity: .22; }
@@ -216,6 +215,9 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; paddi
 .write textarea { flex: 1; min-height: 180px; width: 100%; resize: none; line-height: 1.8; }
 .write .field select { width: 160px; }
 .write button { flex: none; }
+.ask { flex: none; border-top: 1px solid #0001; padding-top: 8px; }
+.ask summary { font-weight: 600; font-size: 13px; cursor: pointer; }
+.ask textarea { display: block; min-height: 0; height: 84px; margin: 6px 0; line-height: 1.4; font-size: 12px; }
 .write .row { margin-top: 0; }
 .story .notes { margin-bottom: 8px; }
 .shot-row { display: grid; grid-template-columns: 34px 78px minmax(0, 1fr) minmax(0, 1.5fr) 84px; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--bg); }

@@ -51,7 +51,9 @@ Step 1 (safety) is also built:
 - Edits during playback change the sound and the length at once.
 
 Step 2 (Materials screen) is also built: upload, rename and delete backgrounds, props, characters, voices and music.
-- Uploads live in IndexedDB (`cartoon-studio-materials`) and are merged with the built-in library by `mergeLibrary()`.
+- All materials live in IndexedDB (`cartoon-studio-materials`); `libraryOf()` makes the engine's library from them.
+- **Nothing is built in** (the owner's wish): `starter.ts` copies the things in `public/library/` into a new browser once, as normal materials.
+  A deleted one comes back only when an opened project uses it. There is no example project: a new browser starts with an empty one.
 - A saved project file holds the materials it uses (`materials`) and its sounds (`files`). `importMaterials()` checks them on opening.
 - `checkPictures()` in the engine lists everything wrong in a set of pictures.
 - Backgrounds that are not 16:9 are cropped, never stretched.
@@ -63,6 +65,14 @@ Step 3 (Story screen) is also built (`src/studio/story.ts`, `StoryScreen.tsx`):
 - The shot list edits the project directly. Unknown names are asked about, never guessed.
 - Checked in Chrome: a second video made from pasted text only, with an uploaded background and a test voice.
 
+The AI director by copy and paste is built too (`src/studio/director.ts`, the owner calls it stage 1):
+- `promptForAI()` writes the question: the story, the characters of this browser with their motions, props, backgrounds, the format.
+- `readAnswer()` makes a project from the answer, or throws `AnswerError` with a message for the user; then nothing changes.
+- The words of the story win over the words of the AI. Unknown things are left out and named in a note. The AI gives no positions and no times.
+- Example and test data: `docs/stories/one-line.txt` and `one-line.answer.json` (written by hand, in the format of the AI).
+- Not checked: an answer from a real AI chat.
+- Next: stage 2 = AI voices, stage 3 = one button (docs/PLAN-ask-ai.md) with the same question and format.
+
 Step 4 (camera) is also built:
 - `src/engine/camera.ts`: zoom in (follows an object), full view, slow pan left/right, shake. Pure, like the actions.
 - A camera move is an action with `target: "camera"`, and optional `focus` (object id) and `zoom` (1 to 4).
@@ -71,7 +81,7 @@ Step 4 (camera) is also built:
 
 The owner decided on 30 Dec 2026: computer only for now, phones later.
 
-Checked: 78 tests pass, the build works. In headless Chrome: a new character from green pictures, every action button, the timeline,
+Checked: 91 tests pass, the build works. In headless Chrome: a new character from green pictures, every action button, the timeline,
 old projects and an old uploaded doll, save/open on an empty browser, and the export (1920×1080, H.264 + AAC, voice tested with a tone only).
 
 Not checked: real green pictures from Google Flow (only pictures made to look like them), a real voice file, Safari and Firefox.
@@ -97,7 +107,7 @@ npm run build    # type check + production build
 | Screens | TypeScript, React, Vite |
 | Drawing | PixiJS 8 |
 | Video export | Mediabunny (WebCodecs), with `@mediabunny/aac-encoder` as fallback |
-| Server (later) | Java 25, Spring Boot 4: save files, validate, call the AI, hold the API key |
+| Server (later) | Java 21, Spring Boot 4: save files, validate, call the AI, hold the API key |
 | Storage (later) | Folders with JSON, PNG, WAV. No database yet |
 | AI (later) | Claude API with structured outputs, Java SDK |
 
@@ -118,15 +128,15 @@ src/engine/          no React here
   sound.ts           play voice/music, mix it for export
   export.ts          exportMp4()
 src/studio/          React screen: App, Stage, Panels, Properties, ActionPanel, Timeline, MaterialsScreen,
-                     CharacterEditor, StoryScreen, ExportDialog
+                     CharacterEditor, StoryScreen, ExportDialog, CopyButton
   guide.ts           standard pictures, prompts, file names
   cutout.ts          removes the background; characters.ts sets feet and size
   editing.ts         the queue of actions; store.ts: undo, autosave
-  materials.ts       uploads; story.ts: text to timeline; files.ts: save and open
+  materials.ts       all materials; starter.ts: what a new browser gets; story.ts: text to timeline;
+                     director.ts: question for the AI and its answer; files.ts: save and open
   upgrade.ts         version 1 projects; legacy.ts: old characters; rescue.ts: projects that cannot be opened
 public/library/      characters, pictures, backgrounds, library.json
-public/projects/     demo.json (the example project)
-tests/               engine tests (Vitest)
+tests/               tests (Vitest); data/demo.json is a full project for them
 docs/design/         approved screen designs (picture + HTML sources)
 ```
 
@@ -137,7 +147,7 @@ Export calls the same steps for every frame and adds the mixed sound.
 
 ## 6. File formats
 
-### Project (full example: `public/projects/demo.json`)
+### Project (full example: `tests/data/demo.json`)
 
 ```json
 { "version": 2, "title": "My video", "fps": 30, "subtitles": true,
@@ -173,7 +183,7 @@ To give a name its own length or movement, add one entry in `ACTIONS` in `action
 - **Prop:** transparent PNG or SVG, one line under `props`.
 - **Character:** a folder with `character.json` and the pictures, listed under `characters`.
   Each picture has `file`, `size` (pixels), `feet` (pixels from the left; the bottom is the ground) and `tall` (height next to `stand`).
-  `stand` is needed. Side pictures look to the right; `"looks": "left"` is for a set that was drawn the other way round.
+  `stand` is needed. Side pictures look to the right.
 
 The character name **"Tí" is a placeholder**. The cat, bread and backgrounds are placeholder drawings.
 
@@ -192,8 +202,7 @@ pop-up questions, so use `ConfirmButton` for deleting.
 
 1. Let the owner make a character with real pictures from Google Flow, add a real voice file, and fix what is confusing.
    Later idea: short videos from Google Flow as actions, for smoother movement.
-2. Spring Boot server for saving files.
-3. **AI by prompt:** the server sends Claude the request, the current project and the list of real assets and actions;
-   the answer is checked (same rules as `validateProject`); the screen shows the changes; nothing is saved until accepted.
+2. **AI by prompt**, with a small Spring Boot server: see `docs/PLAN-ask-ai.md`. Wait for the owner's approval; the owner wants to learn the project first.
+3. Later, if needed: saving files on the server.
 
 How to work: small steps, explain each one simply, run `npm test` and `npm run build` after changes.

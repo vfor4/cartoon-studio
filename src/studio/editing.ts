@@ -2,6 +2,10 @@
 import { CAMERA, EFFECTS, STAGE_W, actionInfo, actionsOf, cameraMoveById, comesIn, evaluateObject, goesOut, sceneAt, type Action, type Library, type ObjectState, type Project, type Scene, type TimedAction, type TimedScene, type Timeline } from '../engine';
 import { newId } from './files';
 
+/** What you see before you made anything: one scene with nothing in it. */
+export const emptyProject = (background: string): Project => ({ version: 2, title: 'My video', fps: 30, subtitles: true,
+  scenes: [{ id: 's1', name: 'Scene 1', background, objects: [], lines: [], actions: [] }] });
+
 export type Selection =
   | { type: 'object'; id: string }
   | { type: 'action'; id: string }

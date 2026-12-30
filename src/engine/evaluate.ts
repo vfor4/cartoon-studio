@@ -40,7 +40,6 @@ export function evaluateObject(ts: TimedScene, obj: SceneObject, local: number, 
   mine: TimedAction[] = ts.actions.filter((a) => a.target === obj.id)): ObjectState {
   const def = lib.assets[obj.asset];
   const can = def ? actionsOf(def) : new Map<string, string[]>();
-  const left = def?.looks === 'left';
   const pose = restPose();
   let { x, y, flip } = obj;
   let rest = obj.start && can.has(obj.start) ? obj.start : 'stand';
@@ -65,7 +64,7 @@ export function evaluateObject(ts: TimedScene, obj: SceneObject, local: number, 
       if (a.go === 'inLeft') x = -OFF;
       if (a.go === 'inRight') x = STAGE_W + OFF;
       const walks = a.go !== 'appear', startX = x;
-      if (walks && Math.abs(toX - startX) > 1) flip = (toX < startX) !== left;
+      if (walks && Math.abs(toX - startX) > 1) flip = toX < startX;
       const k = !walks ? 1 : a.go === 'to' ? ease(p) : p;
       x = startX + (toX - startX) * k;
       y = a.go === 'to' ? y + (toY - y) * k : toY;
@@ -74,11 +73,11 @@ export function evaluateObject(ts: TimedScene, obj: SceneObject, local: number, 
       if (walks && !FEELINGS.includes(rest)) rest = 'stand';
     } else if (a.go === 'outLeft' || a.go === 'outRight') {
       const toX = a.go === 'outLeft' ? -OFF : STAGE_W + OFF;
-      flip = (toX < fromX) !== left;
+      flip = toX < fromX;
       x = fromX + (toX - fromX) * p;
       if (!running) visible = false;
     }
-    if (a.look) flip = (a.look === 'left') !== left;
+    if (a.look) flip = a.look === 'left';
 
     const info = actionInfo(shown);
     const move = a.effect ?? (can.has(a.motion) && info.move ? info.move : a.go && a.go !== 'appear' && a.go !== 'vanish' && def?.role === 'character' ? 'steps' : 'none');

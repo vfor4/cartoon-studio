@@ -6,6 +6,7 @@ import type { FrameState, ObjectState } from './evaluate';
 import { STAGE_H, STAGE_W, type Library } from './types';
 
 export const SUBTITLE_FONT = 'Be Vietnam Pro';
+const isDrawing = (src: string) => /[.#]svg$/.test(src);
 export interface Box { x: number; y: number; w: number; h: number }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -83,11 +84,11 @@ export class StageRenderer {
         () => void problems.push(`${name}: cannot load ${src}`)));
     };
     for (const b of Object.values(lib.backgrounds)) {
-      const k = b.image.endsWith('.svg') ? 1.5 : 1; // drawings stay sharp when the camera is close
+      const k = isDrawing(b.image) ? 1.5 : 1; // drawings stay sharp when the camera is close
       add(b.name, `bg:${b.id}`, b.image, STAGE_W * k, STAGE_H * k);
     }
     for (const a of Object.values(lib.assets)) for (const [name, p] of Object.entries(a.pictures)) {
-      const k = p.image.endsWith('.svg') || p.image.includes('#svg') ? 2 : 1; // drawings can be made bigger and stay sharp
+      const k = isDrawing(p.image) ? 2 : 1; // drawings can be made bigger and stay sharp
       add(`${a.name}, ${name}`, `${a.id}:${name}`, p.image, p.size[0] * k, p.size[1] * k);
     }
     await Promise.all(jobs);

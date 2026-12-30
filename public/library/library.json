@@ -5,6 +5,8 @@
   ],
   "backgrounds": [
     { "id": "kitchen", "name": "Kitchen", "image": "backgrounds/kitchen.svg" },
-    { "id": "yard", "name": "Yard", "image": "backgrounds/yard.svg" }
+    { "id": "yard", "name": "Yard", "image": "backgrounds/yard.svg" },
+    { "id": "office", "name": "Office", "image": "backgrounds/office.svg" },
+    { "id": "office-night", "name": "Office at night", "image": "backgrounds/office-night.svg" }
   ]
 }

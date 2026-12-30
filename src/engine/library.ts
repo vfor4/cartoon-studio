@@ -1,7 +1,7 @@
 // Loads the asset library from public/library, and checks a set of pictures.
 import type { AssetDef, Library, Picture, Vec } from './types';
 
-interface CharacterFile { id: string; name: string; height: number; looks?: 'left'; pictures: Record<string, Omit<Picture, 'image'> & { file: string }> }
+interface CharacterFile { id: string; name: string; height: number; pictures: Record<string, Omit<Picture, 'image'> & { file: string }> }
 interface Index {
   /** Paths of character.json files. Each one has its pictures next to it. */
   characters: string[];
@@ -31,7 +31,7 @@ export async function loadLibrary(root: string, readJson: ReadJson): Promise<Lib
     const problems = checkPictures(c.pictures);
     if (problems.length) throw new Error(`${path}: ${problems[0]}`);
     const folder = `${root}/${path.slice(0, path.lastIndexOf('/'))}`;
-    assets[c.id] = { id: c.id, name: c.name, role: 'character', height: c.height, ...(c.looks === 'left' ? { looks: 'left' } : {}),
+    assets[c.id] = { id: c.id, name: c.name, role: 'character', height: c.height,
       pictures: Object.fromEntries(Object.entries(c.pictures).map(([name, { file, ...p }]) => [name, { ...p, image: `${folder}/${file}` }])) };
   }
   for (const { id, name, image, size, height } of index.props) assets[id] = prop(id, name, `${root}/${image}`, size, height);

@@ -1,0 +1,54 @@
+{
+  "title": "Một dòng thôi mà",
+  "scenes": [
+    {
+      "name": "Văn phòng, chiều thứ Sáu",
+      "background": "office",
+      "stage": [ { "who": "phuoc", "place": "right" } ],
+      "lines": [
+        { "who": "narrator", "text": "Năm giờ chiều thứ Sáu, cả văn phòng chuẩn bị về.",
+          "actions": [ { "who": "phuoc", "motion": "happy" } ] },
+        { "who": "duy", "text": "Xong rồi! Em sửa có một dòng thôi, đưa lên luôn nha anh?",
+          "actions": [ { "who": "duy", "motion": "run", "go": "inLeft", "place": "left" }, { "who": "duy", "motion": "happy" } ] },
+        { "who": "phuoc", "text": "Khoan! Chiều thứ Sáu không ai đưa code lên hết!",
+          "actions": [ { "who": "phuoc", "motion": "surprised", "effect": "hop" }, { "who": "phuoc", "motion": "stand" } ],
+          "camera": { "move": "zoom", "on": "phuoc" } },
+        { "who": "duy", "text": "Có một dòng thôi mà anh. Có gì đâu mà sợ!",
+          "actions": [ { "who": "duy", "motion": "laugh" } ],
+          "camera": { "move": "full" } },
+        { "who": "narrator", "text": "Duy bấm nút. Ba giây sau, cả hệ thống sập.",
+          "actions": [ { "who": "duy", "motion": "point" }, { "who": "duy", "motion": "surprised" }, { "who": "phuoc", "motion": "surprised", "effect": "shake" } ],
+          "camera": { "move": "shake" } },
+        { "who": "phuoc", "text": "Trời ơi! Khách hàng đang gọi kìa!",
+          "actions": [ { "who": "phuoc", "motion": "run", "go": "to", "place": "duy" }, { "who": "phuoc", "motion": "angry" } ] },
+        { "who": "duy", "text": "Nhưng mà... em sửa có một dòng thôi mà!",
+          "actions": [ { "who": "duy", "motion": "sad" } ],
+          "camera": { "move": "zoom", "on": "duy" } }
+      ]
+    },
+    {
+      "name": "Văn phòng, mười giờ đêm",
+      "background": "office-night",
+      "stage": [ { "who": "duy", "place": "left" }, { "who": "phuoc", "place": "middle", "look": "left" } ],
+      "lines": [
+        { "who": "narrator", "text": "Mười giờ đêm, hai người vẫn chưa tìm ra lỗi.",
+          "actions": [ { "who": "duy", "motion": "sit" }, { "who": "phuoc", "motion": "sad" } ] },
+        { "who": "phuoc", "text": "Anh đọc dòng đó một trăm lần rồi. Nó đúng mà!",
+          "actions": [ { "who": "phuoc", "motion": "angry" } ],
+          "camera": { "move": "zoom", "on": "phuoc" } },
+        { "who": "ti", "text": "Dạ, hai anh ơi, cho em hỏi chút.",
+          "actions": [ { "who": "ti", "motion": "walk", "go": "inRight", "place": "right" }, { "who": "phuoc", "motion": "stand", "look": "right" } ],
+          "camera": { "move": "full" } },
+        { "who": "ti", "text": "Hồi chiều em rút sợi dây này để sạc điện thoại, có sao không anh?",
+          "actions": [ { "who": "ti", "motion": "point" } ],
+          "camera": { "move": "zoom", "on": "ti" } },
+        { "who": "phuoc", "text": "Sợi dây đó... là của máy chủ mà!",
+          "actions": [ { "who": "phuoc", "motion": "surprised", "effect": "hop" }, { "who": "duy", "motion": "surprised" } ],
+          "camera": { "move": "full" } },
+        { "who": "duy", "text": "Thấy chưa anh! Em đã nói có một dòng thôi mà!",
+          "actions": [ { "who": "duy", "motion": "cheer" }, { "who": "duy", "motion": "laugh" }, { "who": "ti", "motion": "walk", "go": "outRight" }, { "who": "phuoc", "motion": "stand", "effect": "tip" } ] }
+      ]
+    }
+  ],
+  "missing": [ "a cable for Tí to hold", "a phone" ]
+}

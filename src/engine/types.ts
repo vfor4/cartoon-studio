@@ -24,8 +24,6 @@ export interface AssetDef {
   /** Height of "stand" on the 1920x1080 stage at size 100%. */
   height: number;
   pictures: Record<string, Picture>;
-  /** Side pictures look to the right. "left" is for a set that was drawn the other way round. */
-  looks?: 'left';
 }
 
 export interface Library {

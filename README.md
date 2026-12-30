@@ -65,7 +65,6 @@ Is a picture too big, too small or the wrong way round? Click it and use **Size*
 | `src/engine/` | The engine: project format, timing, actions, drawing, sound, export |
 | `src/studio/` | The screen (React) |
 | `public/library/` | Characters, pictures, backgrounds |
-| `public/projects/demo.json` | The example video, as a project file |
 | `tests/` | Engine tests (`npm test`) |
 
 The engine draws a frame from the project file and a time, nothing else. So the
@@ -89,6 +88,19 @@ Mướp: Meo!
 - Choose **Camera** under "Add what we see" to zoom, pan or shake.
 - You can change the text later. Lines you did not change keep their voice and motions.
 
+### Let an AI choose the shots
+
+This needs no key and no server, only your own AI chat (Claude, Gemini, ChatGPT...).
+
+1. Write or paste your story. If the studio asks who somebody is, choose the character.
+2. Press **Copy for AI** and paste it into your AI chat.
+3. Copy its answer, paste it under **Let an AI choose the shots** and press **Use the answer**.
+
+The studio makes the scenes, actions and camera moves, and tells you what is missing.
+Your words are kept, voices of the same lines too. Actions you had before are replaced; **Undo** brings them back.
+
+To try it: the story `docs/stories/one-line.txt` and a finished answer for it, `docs/stories/one-line.answer.json`.
+
 ## Add your own things
 
 Open **1 · Materials**:
@@ -102,12 +114,14 @@ Open **1 · Materials**:
 Your files stay in this browser. **Save** puts the ones your project uses inside the project file,
 so it also opens on another computer.
 
-### Built-in things (for everybody who runs the studio)
+### What a new browser starts with
 
-- **A background:** put a 16:9 picture in `public/library/backgrounds/` and add one line in `public/library/library.json`.
-- **A prop:** transparent PNG or SVG, one line under `props`.
-- **A character:** copy `public/library/characters/ti/`, put in your own pictures (transparent, without empty space around them),
-  change `character.json`, and add its path under `characters`.
+Two characters, one prop and two backgrounds, so that you can try the studio at once. They come from `public/library/`
+and are copied into the browser the first time. After that they are the same as everything you upload:
+you can rename, change and delete them. What you delete does not come back, except when you open a project that uses it.
+
+To change what new browsers get: put the pictures in `public/library/` and list them in `library.json`.
+For a character, copy the folder `characters/ti/` and change its `character.json`.
 
 ## Not built yet
 

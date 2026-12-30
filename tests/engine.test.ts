@@ -4,7 +4,7 @@ import { ACTIONS, EFFECTS, actionsOf, buildTimeline, checkPictures, evaluate, lo
 
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const lib = await loadLibrary('public/library', async (p) => read(p));
-const demo = (): Project => read('public/projects/demo.json');
+const demo = (): Project => read('tests/data/demo.json');
 const frame = (p: Project, t: number) => evaluate(p, buildTimeline(p), lib, t);
 const get = (p: Project, t: number, id: string) => frame(p, t).objects.find((o) => o.id === id)!;
 
@@ -88,7 +88,7 @@ describe('engine', () => {
     for (const bad of [undefined, null, 5, {}, { stand: null }]) expect(checkPictures(bad as never).length).toBeGreaterThan(0);
   });
 
-  it('every picture of the built-in characters is there, with the right size', () => {
+  it('every picture of the characters to start with is there, with the right size', () => {
     for (const a of Object.values(lib.assets)) for (const p of Object.values(a.pictures)) {
       const data = readFileSync(p.image);
       if (p.image.endsWith('.webp')) expect([data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1]).toEqual(p.size);
@@ -160,11 +160,10 @@ describe('actions', () => {
     const go = (toX: number) => ti(scene({ motion: 'run', go: 'to', toX, toY: 1000 }), 0.5).flip;
     expect([go(1300), go(100)]).toEqual([false, true]);
     expect(ti(scene({ motion: 'point', look: 'left' }), 0.5).flip).toBe(true);
-    // Mướp was drawn looking to the left
     const p = demo();
     p.scenes[0].objects = [p.scenes[0].objects.find((o) => o.id === 'muop')!];
     p.scenes[0].actions = [{ id: 'a', target: 'muop', motion: 'stand', go: 'to', toX: 100, toY: 1000, at: 0, seconds: 1 }, { id: 'b', target: 'muop', motion: 'stand', go: 'to', toX: 900, toY: 1000, at: 2, seconds: 1 }];
-    expect([get(p, 0.5, 'muop').flip, get(p, 2.5, 'muop').flip]).toEqual([false, true]);
+    expect([get(p, 0.5, 'muop').flip, get(p, 2.5, 'muop').flip]).toEqual([true, false]);
   });
 
   it('comes in and goes out on the side you choose', () => {
