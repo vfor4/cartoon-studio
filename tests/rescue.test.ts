@@ -17,13 +17,16 @@ function fakeStorage(full = false) {
 }
 
 describe('saved project', () => {
-  it('opens a good one', () => expect(openSaved(demo, lib).project?.version).toBe(1));
+  it('opens a good one, also from before the whole pictures', () => {
+    expect(openSaved(demo, lib).project?.version).toBe(2);
+    expect(openSaved(readFileSync('tests/data/old-project.json', 'utf8'), lib)).toMatchObject({ project: { version: 2 }, problems: [] });
+  });
 
   it('says nothing when there is none', () => expect(openSaved(null, lib)).toEqual({ project: null, problems: [] }));
 
   it('reports a bad one instead of dropping it', () => {
     expect(broken).not.toBe(demo);
-    for (const raw of [broken, '{"version":1', '{"version":1,"fps":30,"scenes":[null]}']) {
+    for (const raw of [broken, '{"version":1', '{"version":1,"fps":30,"scenes":[null]}', '{"version":2,"fps":30,"scenes":[null]}']) {
       const r = openSaved(raw, lib);
       expect(r.project).toBeNull();
       expect(r.problems.length).toBeGreaterThan(0);

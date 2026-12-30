@@ -1,59 +1,28 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { checkCharacter, loadLibrary, validateProject, type Project, type Vec } from '../src/engine';
+import { loadLibrary, validateProject, type Project } from '../src/engine';
 import { projectFile } from '../src/studio/files';
-import { freeId, importMaterials, matchVoices, materialsOf, mergeLibrary, pack, slug, spriteSize, usedIn, type Material } from '../src/studio/materials';
+import { importMaterials, matchVoices, materialsOf, mergeLibrary, pack, spriteSize, usedIn, type Material } from '../src/studio/materials';
+import { freeId, slug } from '../src/studio/names';
 
 const base = await loadLibrary('public/library', async (p) => JSON.parse(readFileSync(p, 'utf8')));
 const demo = (): Project => JSON.parse(readFileSync('public/projects/demo.json', 'utf8'));
-const dir = 'public/library/characters/ti/';
-const ti = () => JSON.parse(readFileSync(`${dir}character.json`, 'utf8'));
-const files = readdirSync(`${dir}parts`).map((f) => [f.slice(0, -4), readFileSync(`${dir}parts/${f}`)] as const);
-const sizes = () => new Map<string, Vec>(files.map(([part, png]) => [part, [png.readUInt32BE(16), png.readUInt32BE(20)]]));
 
 const png = (text: string) => new Blob([text], { type: 'image/png' });
 const room = (text = 'room', id = 'room'): Material => ({ kind: 'background', id, name: 'Room', image: png(text), size: [1920, 1080] });
-const dog = (): Material => ({ kind: 'sprite', id: 'dog', name: 'Dog', image: png('dog'), size: [300, 200], height: 250, shadow: true, role: 'character' });
-const puppet = (): Material => ({ kind: 'puppet', id: 'an', name: 'An', def: checkCharacter(ti(), sizes()).file!,
-  pictures: Object.fromEntries(files.map(([part, data]) => [part, new Blob([new Uint8Array(data)], { type: 'image/png' })])) });
+const dog = (): Material => ({ kind: 'sprite', id: 'dog', name: 'Dog', image: png('dog'), size: [300, 200], height: 250 });
+const an = (): Material => ({ kind: 'character', id: 'an', name: 'An', height: 640, pictures: {
+  stand: { image: png('stand'), size: [400, 900], feet: 200, tall: 1, fills: 0.8 }, 'eat-bread': { image: png('eat'), size: [500, 700], feet: 250, tall: 0.8 } } });
 
 function mine(): Project {
   const p = demo();
   p.scenes[0].background = 'room';
-  p.scenes[0].objects.push({ id: 'dog', asset: 'dog', x: 1, y: 1, size: 1, flip: false, face: 'normal' });
-  p.scenes[1].objects.push({ id: 'an', asset: 'an', x: 1, y: 1, size: 1, flip: false, face: 'happy' });
+  p.scenes[0].objects.push({ id: 'dog', asset: 'dog', x: 1, y: 1, size: 1, flip: false });
+  p.scenes[1].objects.push({ id: 'an', asset: 'an', x: 1, y: 1, size: 1, flip: false });
   return p;
 }
 const saved = async (p: Project, list: Material[]) =>
   JSON.parse(await (await projectFile(JSON.stringify(p), (x) => Promise.all(materialsOf(x, list).map(pack)))).text());
-
-describe('character check', () => {
-  it('accepts the example character', () => {
-    const r = checkCharacter(ti(), sizes());
-    expect(r.problems).toEqual([]);
-    expect(r.name).toBe('Tí');
-    expect(Object.keys(r.file!.parts)).toHaveLength(files.length);
-  });
-
-  it('lists every problem at once', () => {
-    const c = ti(), s = sizes();
-    delete c.name;
-    c.feet = [1];
-    delete c.parts.arm_l;
-    c.parts.torso.pivot = 'middle';
-    s.delete('leg_r');
-    s.set('hips', [10, 10]);
-    const text = checkCharacter(c, s).problems.join('\n');
-    for (const word of ['"name"', '"feet"', '"arm_l"', 'Part "torso"', 'leg_r.png is missing', 'hips.png is 10×10']) expect(text).toContain(word);
-    expect(checkCharacter(c, s).problems).toHaveLength(6);
-  });
-
-  it('does not crash on nonsense', () => {
-    for (const bad of [null, 5, [], { parts: 3 }, { parts: { torso: null }, faces: [1] }]) {
-      expect(checkCharacter(bad, new Map()).file).toBeNull();
-    }
-  });
-});
 
 describe('materials', () => {
   it('makes readable ids that are free', () => {
@@ -65,7 +34,7 @@ describe('materials', () => {
   });
 
   it('adds yours to the built-in library', () => {
-    const lib = mergeLibrary(base, [room(), dog(), puppet()]);
+    const lib = mergeLibrary(base, [room(), dog(), an()]);
     expect(validateProject(mine(), base).length).toBe(3);
     expect(validateProject(mine(), lib)).toEqual([]);
     expect(base.assets.dog).toBeUndefined();
@@ -84,41 +53,51 @@ describe('materials', () => {
   });
 
   it('saves only what the project uses, and opens it on an empty computer', async () => {
-    const file = await saved(mine(), [room(), dog(), puppet(), room('other', 'unused')]);
+    const file = await saved(mine(), [room(), dog(), an(), room('other', 'unused')]);
     expect(file.materials.map((m: Material) => m.id)).toEqual(['room', 'dog', 'an']);
     const { materials, files: _, ...p } = file;
     const added = await importMaterials(p, materials, [], base);
     expect(p).toEqual(mine());
     expect(validateProject(p, mergeLibrary(base, added))).toEqual([]);
-    const an = added.find((m) => m.id === 'an')!;
-    if (an.kind !== 'puppet') throw new Error('wrong kind');
-    expect(Buffer.from(await an.pictures.torso.arrayBuffer()).equals(files.find(([f]) => f === 'torso')![1])).toBe(true);
+    const back = added.find((m) => m.id === 'an')!;
+    if (back.kind !== 'character') throw new Error('wrong kind');
+    expect(back).toEqual(an());
+    expect(await back.pictures['eat-bread'].image.text()).toBe('eat');
   });
 
   it('does not add a material twice', async () => {
-    const { materials, ...p } = await saved(mine(), [room(), dog(), puppet()]);
-    expect(await importMaterials(p, materials, [room(), dog(), puppet()], base)).toEqual([]);
+    const { materials, ...p } = await saved(mine(), [room(), dog(), an()]);
+    expect(await importMaterials(p, materials, [room(), dog(), an()], base)).toEqual([]);
   });
 
   it('gives a new id when the same id is another picture here', async () => {
-    const { materials, ...p } = await saved(mine(), [room(), dog(), puppet()]);
-    const added = await importMaterials(p, materials, [room('something else'), dog(), puppet()], base);
+    const { materials, ...p } = await saved(mine(), [room(), dog(), an()]);
+    const added = await importMaterials(p, materials, [room('something else'), dog(), an()], base);
     expect(added.map((m) => m.id)).toEqual(['room-2']);
     expect(p.scenes[0].background).toBe('room-2');
   });
 
   it('refuses materials that are not correct', async () => {
-    const { materials } = await saved(mine(), [room(), dog(), puppet()]);
+    const { materials } = await saved(mine(), [room(), dog(), an()]);
     const bad = [
       { ...materials[0], image: 'https://example.com/a.png' },
       { ...materials[0], image: 'data:text/html;base64,AAAA' },
       { ...materials[1], height: -1 },
       { ...materials[1], size: [0, 5] },
       { ...materials[2], pictures: {} },
+      { ...materials[2], height: 0 },
+      { ...materials[2], pictures: { stand: { ...materials[2].pictures.stand, image: 'https://example.com/a.png' } } },
+      { ...materials[2], pictures: { ...materials[2].pictures, '../x': materials[2].pictures.stand } },
       { kind: 'other', id: 'x', name: 'x', size: [1, 1] },
     ];
     for (const m of bad) await expect(importMaterials(demo(), [m], [], base)).rejects.toThrow();
     await expect(importMaterials(demo(), 'x', [], base)).rejects.toThrow();
     expect(await importMaterials(demo(), undefined, [], base)).toEqual([]); // files from before this screen
+  });
+
+  it('opens a one-picture character from an older project file', async () => {
+    const { materials: [, old], ...p } = await saved(mine(), [room(), dog(), an()]);
+    const [m] = await importMaterials(p, [{ ...old, kind: 'sprite', role: 'character', shadow: true }], [], base);
+    expect(m).toMatchObject({ kind: 'character', id: 'dog', height: 250, pictures: { stand: { size: [300, 200], feet: 150, tall: 1 } } });
   });
 });

@@ -1,15 +1,12 @@
 // Draws one FrameState with PixiJS. It holds no time of its own.
 import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { FULL_VIEW } from './camera';
 import type { FrameState, ObjectState } from './evaluate';
-import { missingParts, partPicture } from './library';
-import { STAGE_H, STAGE_W, type Library, type PuppetDef } from './types';
+import { STAGE_H, STAGE_W, type Library } from './types';
 
 export const SUBTITLE_FONT = 'Be Vietnam Pro';
 export interface Box { x: number; y: number; w: number; h: number }
-
-const BACK = ['leg_l', 'leg_r', 'hips', 'arm_l', 'arm_r', 'torso'];
-const FRONT = ['eyes_closed', 'forearm_l', 'forearm_r'];
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -35,13 +32,16 @@ async function texture(src: string, w?: number, h?: number): Promise<Texture> {
   return Texture.from(canvas);
 }
 
-interface Node { root: Container; body: Container; shadow: Graphics; parts: Record<string, Sprite>; key: string }
+interface Node { root: Container; body: Container; shadow: Graphics; sprite: Sprite }
 
 export class StageRenderer {
   private app = new Application();
   private textures = new Map<string, Texture>();
   /** Where each texture came from, to load only what is new. */
   private sources = new Map<string, string>();
+  /** Everything the camera sees. Subtitles are outside of it. */
+  private world = new Container();
+  private view = FULL_VIEW;
   private background = new Sprite();
   private actors = new Container();
   private nodes = new Map<string, Node>();
@@ -65,7 +65,8 @@ export class StageRenderer {
     await r.setLibrary(lib);
     r.caption.anchor.set(0.5, 1);
     r.caption.position.set(STAGE_W / 2, STAGE_H - 28);
-    r.app.stage.addChild(r.background, r.actors, r.plate, r.caption);
+    r.world.addChild(r.background, r.actors);
+    r.app.stage.addChild(r.world, r.plate, r.caption);
     return r;
   }
 
@@ -81,13 +82,13 @@ export class StageRenderer {
       jobs.push(texture(src, w, h).then((t) => void loaded.set(key, { src, t }),
         () => void problems.push(`${name}: cannot load ${src}`)));
     };
-    for (const b of Object.values(lib.backgrounds)) add(b.name, `bg:${b.id}`, b.image, STAGE_W, STAGE_H);
-    for (const a of Object.values(lib.assets)) {
-      if (a.type === 'sprite') add(a.name, `sprite:${a.id}`, a.image, a.size[0] * 2, a.size[1] * 2);
-      else {
-        for (const name of missingParts(a)) problems.push(`${a.name}: character.json does not describe "${name}"`);
-        for (const name of Object.keys(a.parts)) add(a.name, `${a.id}:${name}`, partPicture(a, name));
-      }
+    for (const b of Object.values(lib.backgrounds)) {
+      const k = b.image.endsWith('.svg') ? 1.5 : 1; // drawings stay sharp when the camera is close
+      add(b.name, `bg:${b.id}`, b.image, STAGE_W * k, STAGE_H * k);
+    }
+    for (const a of Object.values(lib.assets)) for (const [name, p] of Object.entries(a.pictures)) {
+      const k = p.image.endsWith('.svg') || p.image.includes('#svg') ? 2 : 1; // drawings can be made bigger and stay sharp
+      add(`${a.name}, ${name}`, `${a.id}:${name}`, p.image, p.size[0] * k, p.size[1] * k);
     }
     await Promise.all(jobs);
 
@@ -106,76 +107,44 @@ export class StageRenderer {
     for (const [key, { src, t }] of loaded) { this.textures.set(key, t); this.sources.set(key, src); }
   }
 
-  private makePart(def: PuppetDef, name: string): Sprite {
-    const s = new Sprite(this.textures.get(`${def.id}:${name}`));
-    const part = def.parts[name];
-    s.pivot.set(part.pivot[0] - part.x, part.pivot[1] - part.y);
-    s.position.set(part.pivot[0], part.pivot[1]);
-    return s;
-  }
-
   private makeNode(assetId: string): Node {
     const def = this.lib.assets[assetId];
-    const root = new Container(), body = new Container(), shadow = new Graphics();
-    const parts: Record<string, Sprite> = {};
-    if (def.type === 'puppet') {
-      for (const name of [...BACK, 'head', ...FRONT]) {
-        const part = name === 'head' ? `head_${def.faces[0]}` : name;
-        if (!def.parts[part]) continue; // reported in `problems`
-        parts[name] = this.makePart(def, part);
-        body.addChild(parts[name]);
-      }
-      body.pivot.set(def.feet[0], def.feet[1]);
-      shadow.ellipse(0, 4, def.size[0] * 0.4, 30).fill({ color: 0x000000, alpha: 0.16 });
-    } else {
-      const s = new Sprite(this.textures.get(`sprite:${def.id}`));
-      s.anchor.set(0.5, 1);
-      s.width = def.size[0];
-      s.height = def.size[1];
-      body.addChild(s);
-      if (def.shadow) shadow.ellipse(0, 2, def.size[0] * 0.34, def.size[1] * 0.05).fill({ color: 0x000000, alpha: 0.16 });
-    }
+    const root = new Container(), body = new Container(), shadow = new Graphics(), sprite = new Sprite();
+    body.addChild(sprite);
+    // the size of the shadow comes from how the character stands
+    const { size } = def.pictures.stand, w = (def.height * size[0]) / size[1];
+    if (def.role === 'character') shadow.ellipse(0, 2, w * 0.36, def.height * 0.022 + 4).fill({ color: 0x000000, alpha: 0.16 });
     root.addChild(shadow, body);
     this.actors.addChild(root);
-    return { root, body, shadow, parts, key: assetId };
+    return { root, body, shadow, sprite };
   }
 
   private pose(node: Node, o: ObjectState) {
-    const def = this.lib.assets[o.asset];
-    const base = (def.height / def.size[1]) * o.size;
-    const { pose } = o;
+    const def = this.lib.assets[o.asset], { pose } = o;
+    // a picture that could not be loaded is not drawn; the standing one is shown
+    const name = this.textures.has(`${def.id}:${o.picture}`) ? o.picture : 'stand';
+    const p = def.pictures[name];
+    node.sprite.texture = this.textures.get(`${def.id}:${name}`) ?? Texture.EMPTY;
+    node.sprite.setSize((def.height * p.tall * p.size[0]) / p.size[1], def.height * p.tall);
+    node.sprite.position.set((-p.feet * def.height * p.tall) / p.size[1], -def.height * p.tall);
     node.root.visible = o.visible;
     node.root.position.set(o.x, o.y);
-    node.root.scale.set(base);
+    node.root.scale.set(o.size);
     const lift = Math.max(0, -pose.dy);
     node.shadow.position.set(pose.dx, 0);
-    node.shadow.scale.set(Math.max(0.3, 1 - lift / 500) * pose.sx);
+    node.shadow.scale.set(Math.max(0.3, 1 - lift / 260) * pose.sx);
     node.body.position.set(pose.dx, pose.dy);
     node.body.scale.set((o.flip ? -1 : 1) * pose.sx, pose.sy);
     node.body.angle = pose.rotate;
-    if (def.type !== 'puppet') return;
-
-    const turn = (name: string, angle: number, dy = 0) => {
-      const s = node.parts[name];
-      if (!s) return;
-      s.angle = angle;
-      s.position.y = def.parts[name === 'head' ? `head_${def.faces[0]}` : name].pivot[1] + dy;
-    };
-    const b = o.breathe;
-    turn('leg_l', pose.legL); turn('leg_r', pose.legR); turn('hips', 0);
-    turn('arm_l', pose.armL, b); turn('arm_r', pose.armR, b); turn('torso', 0, b * 0.5);
-    turn('head', pose.head, b); turn('eyes_closed', pose.head, b);
-    turn('forearm_l', pose.armL, b); turn('forearm_r', pose.armR, b);
-    const { head, eyes_closed: eyes, forearm_l: left, forearm_r: right } = node.parts;
-    if (head) head.texture = this.textures.get(`${def.id}:head_${o.face}`) ?? this.textures.get(`${def.id}:head_${def.faces[0]}`) ?? Texture.EMPTY;
-    if (eyes) eyes.visible = o.blink;
-    if (left) left.visible = Math.abs(pose.armL) > 50;
-    if (right) right.visible = Math.abs(pose.armR) > 50;
   }
 
   draw(frame: FrameState) {
     const bg = this.textures.get(`bg:${frame.background}`);
     this.background.texture = bg ?? Texture.EMPTY;
+    if (bg) this.background.setSize(STAGE_W, STAGE_H);
+    const { x, y, zoom } = (this.view = frame.camera);
+    this.world.scale.set(zoom);
+    this.world.position.set(STAGE_W / 2 - x * zoom, STAGE_H / 2 - y * zoom);
     const seen = new Set<string>();
     frame.objects.forEach((o) => {
       if (!this.lib.assets[o.asset]) return;
@@ -202,7 +171,19 @@ export class StageRenderer {
     this.app.renderer.render(this.app.stage);
   }
 
-  /** Where an object is on the stage, for selecting and dragging it. */
+  /** From a place in the picture to a place on the stage, for the view that was drawn last. */
+  toStage(): (at: { x: number; y: number }) => { x: number; y: number } {
+    const v = this.view;
+    return (at) => ({ x: v.x + (at.x - STAGE_W / 2) / v.zoom, y: v.y + (at.y - STAGE_H / 2) / v.zoom });
+  }
+
+  /** The other way: from the stage to the picture. */
+  toPicture({ x, y }: { x: number; y: number }) {
+    const v = this.view;
+    return { x: STAGE_W / 2 + (x - v.x) * v.zoom, y: STAGE_H / 2 + (y - v.y) * v.zoom, zoom: v.zoom };
+  }
+
+  /** Where an object is in the picture, for selecting and dragging it. */
   bounds(id: string): Box | null {
     for (const [key, node] of this.nodes) {
       if (key.startsWith(`${id}|`) && node.root.visible) {

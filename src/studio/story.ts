@@ -1,7 +1,7 @@
 // Turns a written story into scenes and lines, and back. It keeps the voices, motions and
 // places you already chose: only the lines you changed in the text change in the project.
-import { MOTIONS, STAGE_W, buildTimeline, motionById, type Action, type Library, type Line, type Project, type Scene } from '../engine';
-import { newObject, sceneOf, standing } from './editing';
+import { CAMERA, STAGE_W, buildTimeline, type Action, type Go, type Library, type Line, type Project, type Scene } from '../engine';
+import { defaultSeconds, newObject, queueOf, sceneOf, setCameraMove, setQueue, stateAt, walkPicture } from './editing';
 import { newId } from './files';
 
 /** `asset` is "narrator" or a character. `object` is set only for a second copy of it in a scene. */
@@ -165,7 +165,10 @@ export function buildStory(old: Project, story: StoryScene[], lib: Library): { p
       if (f?.edited && line.audio) report.checkVoice.push(n.text);
       for (const a of f ? f.from.actions.filter((x) => x.line === f.line.id) : []) {
         const copy: Action = { ...a, line: line.id };
-        if (f!.from !== o) copy.target = objectFor(assetOf(f!.from, a.target)); // moved here from another scene
+        if (f!.from !== o) { // moved here from another scene
+          if (a.target !== CAMERA) copy.target = objectFor(assetOf(f!.from, a.target));
+          if (a.focus) copy.focus = objectFor(assetOf(f!.from, a.focus));
+        }
         if (scene.actions.some((x) => x.id === copy.id)) copy.id = newId('a');
         scene.actions.push(copy);
       }
@@ -182,46 +185,65 @@ export function buildStory(old: Project, story: StoryScene[], lib: Library): { p
 /** Puts something in a free place. Returns its id in the scene. */
 export function putOnStage(scene: Scene, lib: Library, asset: string): string {
   const def = lib.assets[asset];
-  const stands = def?.type === 'puppet' || def?.role === 'character';
+  const stands = def?.role === 'character';
   const gap = (x: number) => Math.min(...scene.objects.map((o) => Math.abs(o.x - x)), STAGE_W);
   const places = [700, 1250, 300, 1650, 960];
   const x = places.find((p) => gap(p) >= 350) ?? [...places].sort((a, b) => gap(b) - gap(a))[0];
-  return newObject(scene, lib, asset, x, stands ? 1000 : 900);
+  return newObject(scene, asset, x, stands ? 1000 : 900);
 }
 
-export const PLACES: [string, number][] = [['to the left', 400], ['to the middle', 960], ['to the right', 1520],
-  ['off stage, left', -300], ['off stage, right', 2220]];
+export const PLACES: [string, number][] = [['to the left side', 400], ['to the middle', 960], ['to the right side', 1520]];
 
-/** The motions that make sense for this thing: a picture without faces cannot change its face. */
-export const motionsFor = (lib: Library, asset: string) =>
-  MOTIONS.filter((m) => m.id !== 'face' || lib.assets[asset]?.type === 'puppet');
+const timedScene = (p: Project, scene: Scene) => buildTimeline({ ...p, scenes: [scene] }).scenes[0];
 
-export function setMotion(p: Project, sceneId: string, actionId: string, motionId: string) {
-  const scene = sceneOf(p, sceneId);
-  const a = scene.actions.find((x) => x.id === actionId)!;
-  const motion = motionById(motionId)!;
-  a.motion = motionId;
-  a.seconds = motion.seconds;
-  delete a.toX;
-  delete a.toY;
-  if (motion.travel === 'goto') {
-    const ts = buildTimeline({ ...p, scenes: [scene] }).scenes[0];
-    const from = standing(ts, scene.objects.find((o) => o.id === a.target)!, ts.actions.find((x) => x.id === a.id)!.start);
-    a.toX = from.x > STAGE_W / 2 ? 400 : 1520;
-    a.toY = from.y;
-  }
+/** What it does. The rest of the action stays. */
+export function setMotion(p: Project, sceneId: string, actionId: string, motion: string) {
+  const a = sceneOf(p, sceneId).actions.find((x) => x.id === actionId)!;
+  a.motion = motion;
+  delete a.stay; delete a.effect;
+  a.seconds = defaultSeconds(a);
+}
+
+/** Where it goes: nowhere (''), in, out, or to a place on the stage. */
+export function setGo(p: Project, lib: Library, sceneId: string, actionId: string, go: Go | '', toX?: number) {
+  const scene = sceneOf(p, sceneId), a = scene.actions.find((x) => x.id === actionId)!;
+  const object = scene.objects.find((o) => o.id === a.target)!;
+  const ts = timedScene(p, scene), queue = queueOf(ts, a.target), index = queue.findIndex((x) => x.id === a.id);
+  const now = stateAt(ts, lib, a.target, index, queue[index].start);
+  delete a.go; delete a.toX; delete a.toY; delete a.look;
+  if (go) {
+    a.go = go;
+    if (go !== 'appear' && go !== 'vanish' && a.motion === 'stand') a.motion = walkPicture(lib, object.asset);
+    if (go === 'to') { a.toX = toX ?? (now.x > STAGE_W / 2 ? 400 : 1520); a.toY = now.y; }
+  } else if (a.motion === 'walk' || a.motion === 'run') a.motion = 'stand';
+  a.seconds = defaultSeconds(a);
 }
 
 /** `what` is an object that is in the scene, or an asset that should come in. */
 export function addShot(p: Project, lib: Library, sceneId: string, line: string | undefined, what: { object: string } | { asset: string }) {
   const scene = sceneOf(p, sceneId);
+  if ('object' in what && what.object === CAMERA) {
+    const at = scene.actions.filter((a) => a.line === line && a.target === CAMERA).reduce((m, a) => Math.max(m, a.at + a.seconds), 0);
+    const move: Action = { id: newId('a'), target: CAMERA, motion: 'camZoom', seconds: 1, at: Math.round(at * 100) / 100, ...(line ? { line } : {}) };
+    setCameraMove(move, scene, 'camZoom');
+    scene.actions.push(move);
+    return;
+  }
   const isNew = 'asset' in what;
   const target = isNew ? putOnStage(scene, lib, what.asset) : what.object;
   const def = lib.assets[scene.objects.find((o) => o.id === target)!.asset];
-  const stands = def.type === 'puppet' || def.role === 'character';
-  // after what it already does on this line, not at the same time
-  const at = scene.actions.filter((a) => a.line === line && a.target === target).reduce((m, a) => Math.max(m, a.at + a.seconds), 0);
+  // after what it already does on this line
+  const ts = timedScene(p, scene), queue = queueOf(ts, target);
+  const from = ts.lines.find((l) => l.id === line)?.start ?? 0;
+  const last = queue.filter((a) => a.line === line).pop();
+  const index = last ? queue.indexOf(last) + 1 : queue.filter((a) => a.start < from).length;
   const id = newId('a');
-  scene.actions.push({ id, target, motion: 'jump', seconds: 1, at: Math.round(at * 100) / 100, ...(line ? { line } : {}) });
-  setMotion(p, sceneId, id, !isNew ? 'jump' : stands ? 'walkIn' : 'popIn');
+  scene.actions.push({ id, target, motion: 'stand', at: 0, seconds: 1, ...(isNew ? {} : { effect: 'hop' }) });
+  const list = queue.map(({ id, start }) => ({ id, start }));
+  list.splice(index, 0, { id, start: last ? last.start + last.seconds : from });
+  setQueue(scene, ts, target, list);
+  // it belongs to this line, also when it has to wait
+  const added = scene.actions.find((a) => a.id === id)!;
+  if (line && added.line !== line) { added.at = Math.round((ts.lines.find((l) => l.id === added.line)!.start + added.at - from) * 100) / 100; added.line = line; }
+  if (isNew) setGo(p, lib, sceneId, id, def.role === 'character' ? 'inLeft' : 'appear');
 }

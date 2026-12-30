@@ -1,5 +1,6 @@
 // A saved project that cannot be opened is put aside here, so that autosave never replaces it.
 import { validateProject, type Library, type Project } from '../engine';
+import { upgradeProject } from './upgrade';
 
 const KEPT = 'cartoon-studio:kept';
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -8,7 +9,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export function openSaved(raw: string | null, lib: Library): { project: Project | null; problems: string[] } {
   if (!raw || raw === 'null') return { project: null, problems: [] };
   try {
-    const project = JSON.parse(raw) as Project;
+    const project = upgradeProject(JSON.parse(raw), lib);
     const problems = validateProject(project, lib);
     return { project: problems.length ? null : project, problems };
   } catch {

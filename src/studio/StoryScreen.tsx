@@ -1,12 +1,11 @@
 // Screen 2: write the story on the left, choose what we see on each line on the right.
 import { useState } from 'react';
-import { lineSeconds, motionById, type Action, type Buffers, type Library, type Line, type Project, type Scene } from '../engine';
+import { CAMERA, CAMERA_MOVES, EFFECTS, actionInfo, actionsOf, lineSeconds, type Action, type Buffers, type Effect, type Go, type Library, type Line, type Project, type Scene } from '../engine';
 import type { VoiceTarget } from './MaterialsScreen';
-import { sceneOf } from './editing';
+import { sceneOf, setCameraMove } from './editing';
 import type { Store } from './store';
-import { PLACES, addShot, assetLabel, buildStory, motionsFor, parseStory, plain, setMotion, splitSentences, storyText, whoLabel } from './story';
+import { PLACES, addShot, assetLabel, buildStory, parseStory, plain, setGo, setMotion, splitSentences, storyText, whoLabel } from './story';
 
-const title = (s: string) => s[0].toUpperCase() + s.slice(1);
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function StoryScreen({ store, lib, buffers, busy, work, draft, setDraft, onVoices, onShow }: {
@@ -45,27 +44,45 @@ export function StoryScreen({ store, lib, buffers, busy, work, draft, setDraft, 
     const object = scene.objects.find((o) => o.id === a.target);
     const def = object && lib.assets[object.asset];
     const change = (fn: (x: Action) => void) => edit(scene, (s) => fn(s.actions.find((x) => x.id === a.id)!));
+    const remove = () => edit(scene, (s) => { s.actions = s.actions.filter((x) => x.id !== a.id); });
+    if (a.target === CAMERA) return (
+      <div className="shot" key={a.id}>
+        <b>Camera</b>
+        <select aria-label="Camera move" value={a.motion} onChange={(e) => edit(scene, (s) => setCameraMove(s.actions.find((x) => x.id === a.id)!, s, e.target.value))}>
+          {CAMERA_MOVES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+        </select>
+        {a.motion === 'camZoom' && (
+          <select aria-label="What the camera looks at" value={a.focus ?? ''} onChange={(e) => change((x) => { if (e.target.value) x.focus = e.target.value; else delete x.focus; })}>
+            <option value="">to the middle</option>
+            {scene.objects.map((o) => <option key={o.id} value={o.id}>to {whoLabel(lib, scene, o.id)}</option>)}
+          </select>
+        )}
+        <button aria-label="Remove this camera move" title="Remove" onClick={remove}>×</button>
+      </div>
+    );
     const name = whoLabel(lib, scene, a.target);
     return (
       <div className="shot" key={a.id}>
         <b>{name}</b>
-        <select aria-label={`Motion of ${name}`} value={a.motion} onChange={(e) => store.change((p) => setMotion(p, scene.id, a.id, e.target.value))}>
-          {!motionById(a.motion) && <option value={a.motion}>{a.motion}</option>}
-          {object && motionsFor(lib, object.asset).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+        {def && (actionsOf(def).size > 1 || !actionsOf(def).has(a.motion)) && <select aria-label={`What ${name} does`} value={a.motion} onChange={(e) => store.change((p) => setMotion(p, scene.id, a.id, e.target.value))}>
+          {!actionsOf(def).has(a.motion) && <option value={a.motion}>{actionInfo(a.motion).label} (no picture)</option>}
+          {[...actionsOf(def).keys()].map((m) => <option key={m} value={m}>{actionInfo(m).label}</option>)}
+        </select>}
+        <select aria-label={`Where ${name} goes`} value={a.go === 'to' ? `to:${a.toX}` : a.go ?? ''} onChange={(e) => {
+          const [go, x] = e.target.value.split(':');
+          store.change((p) => setGo(p, lib, scene.id, a.id, go as Go | '', x ? +x : undefined));
+        }}>
+          <option value="">stays there</option>
+          {a.go === 'to' && !PLACES.some(([, x]) => x === a.toX) && <option value={`to:${a.toX}`}>to its place in Studio</option>}
+          {PLACES.map(([label, x]) => <option key={x} value={`to:${x}`}>{label}</option>)}
+          <option value="inLeft">comes in from the left</option><option value="inRight">comes in from the right</option><option value="appear">appears</option>
+          <option value="outLeft">goes out to the left</option><option value="outRight">goes out to the right</option><option value="vanish">disappears</option>
         </select>
-        {motionById(a.motion)?.travel === 'goto' && (
-          <select aria-label={`Where ${name} goes`} value={a.toX ?? ''} onChange={(e) => change((x) => { x.toX = +e.target.value; })}>
-            {!PLACES.some(([, x]) => x === a.toX) && <option value={a.toX ?? ''}>to its place in Studio</option>}
-            {PLACES.map(([label, x]) => <option key={x} value={x}>{label}</option>)}
-          </select>
-        )}
-        {def?.type === 'puppet' && (
-          <select aria-label={`Face of ${name}`} value={a.face ?? ''} onChange={(e) => change((x) => { if (e.target.value) x.face = e.target.value; else delete x.face; })}>
-            <option value="">same face</option>
-            {def.faces.map((f) => <option key={f} value={f}>{title(f)} face</option>)}
-          </select>
-        )}
-        <button aria-label={`Remove this motion of ${name}`} title="Remove" onClick={() => edit(scene, (s) => { s.actions = s.actions.filter((x) => x.id !== a.id); })}>×</button>
+        {a.effect && <select aria-label={`Extra move of ${name}`} value={a.effect} onChange={(e) => change((x) => { if (e.target.value) x.effect = e.target.value as Effect; else delete x.effect; })}>
+          <option value="">no extra move</option>
+          {EFFECTS.map((e) => <option key={e.id} value={e.id}>+ {e.label.toLowerCase()}</option>)}
+        </select>}
+        <button aria-label={`Remove this motion of ${name}`} title="Remove" onClick={remove}>×</button>
       </div>
     );
   };
@@ -76,6 +93,7 @@ export function StoryScreen({ store, lib, buffers, busy, work, draft, setDraft, 
       store.change((p) => addShot(p, lib, scene.id, line?.id, kind === 'o:' ? { object: id } : { asset: id }));
     }}>
       <option value="">+ Add what we see</option>
+      <option value={`o:${CAMERA}`}>Camera</option>
       {scene.objects.length > 0 && <optgroup label="In this scene">
         {scene.objects.filter((o) => lib.assets[o.asset]).map((o) => <option key={o.id} value={`o:${o.id}`}>{whoLabel(lib, scene, o.id)}</option>)}</optgroup>}
       <optgroup label="Bring into this scene">

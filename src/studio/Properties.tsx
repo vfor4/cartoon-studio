@@ -1,17 +1,17 @@
 // Right side: change whatever is selected.
-import { MOTIONS, lineSeconds, motionById, type Library, type TimedScene } from '../engine';
-import { addAction, sceneOf, type Selection } from './editing';
+import { CAMERA, CAMERA_MOVES, cameraMoveById, lineSeconds, type Action, type Library, type TimedScene, type Timeline } from '../engine';
+import { ActionPanel } from './ActionPanel';
+import { sceneOf, setCameraMove, type Selection } from './editing';
 import type { Store } from './store';
 
 export interface PropsProps {
-  store: Store; lib: Library; ts: TimedScene; timeline: Parameters<typeof addAction>[1]; time: number;
+  store: Store; lib: Library; ts: TimedScene; timeline: Timeline; time: number;
   selection: Selection; select: (s: Selection) => void; seek: (t: number) => void;
+  play: (project: Store['project'], scene: string, action: string) => void; onMaterials: () => void;
   onVoice: (lineId: string, file: File) => void; onMusic: (file: File) => void;
 }
 
-const title = (s: string) => s[0].toUpperCase() + s.slice(1);
-
-function NumberField({ label, value, step = 1, onChange }: { label: string; value: number; step?: number; onChange: (v: number) => void }) {
+export function NumberField({ label, value, step = 1, onChange }: { label: string; value: number; step?: number; onChange: (v: number) => void }) {
   return (
     <label className="field">
       <span>{label}</span>
@@ -22,7 +22,7 @@ function NumberField({ label, value, step = 1, onChange }: { label: string; valu
 }
 
 export function Properties(props: PropsProps) {
-  const { store, lib, ts, timeline, time, selection, select, seek, onVoice, onMusic } = props;
+  const { store, lib, ts, timeline, time, selection, select, seek, play, onMaterials, onVoice, onMusic } = props;
   const scene = sceneOf(store.project, ts.scene.id);
   const action = selection?.type === 'action' ? scene.actions.find((a) => a.id === selection.id) : undefined;
   const objectId = selection?.type === 'object' ? selection.id : action?.target;
@@ -30,71 +30,41 @@ export function Properties(props: PropsProps) {
   const line = selection?.type === 'line' ? scene.lines.find((l) => l.id === selection.id) : undefined;
   const edit = (fn: (s: typeof scene) => void) => store.change((p) => fn(sceneOf(p, scene.id)));
 
-  if (object && lib.assets[object.asset]) {
-    const def = lib.assets[object.asset];
-    const timedStart = action && ts.actions.find((a) => a.id === action.id)?.start;
-    const motion = action && motionById(action.motion);
-    const face = action?.face ?? object.face;
-    const pick = (motionId: string) => {
-      const m = motionById(motionId)!;
-      if (action) {
-        edit((s) => {
-          const a = s.actions.find((x) => x.id === action.id)!;
-          a.motion = motionId; a.seconds = m.seconds;
-          if (m.travel === 'goto' && a.toX === undefined) { a.toX = object.x + 400; a.toY = object.y; }
-        });
-      } else {
-        const next = structuredClone(store.project);
-        const added = addAction(next, timeline, time, object.id, motionId);
-        store.replace(next);
-        select({ type: 'action', id: added.id });
-        // show where it ends, so an entering character does not seem to vanish
-        if (m.travel) seek(time + m.seconds - 0.01);
-      }
-    };
+  if (action?.target === CAMERA) {
+    const start = ts.actions.find((a) => a.id === action.id)?.start ?? 0;
+    const change = (fn: (a: Action, s: typeof scene) => void) => edit((s) => fn(s.actions.find((x) => x.id === action.id)!, s));
     return (
       <aside className="right">
-        <header><b>{def.name}{object.id !== object.asset ? ` (${object.id})` : ''}</b><small>{def.type === 'puppet' ? 'character' : 'picture'}</small></header>
-        {def.type === 'puppet' && (<>
-          <h2>Face {action ? 'from this motion on' : 'at the start'}</h2>
-          <div className="choices two">
-            {def.faces.map((f) => (
-              <button key={f} className={face === f ? 'on' : ''} onClick={() => edit((s) => {
-                if (action) s.actions.find((x) => x.id === action.id)!.face = f;
-                else s.objects.find((o) => o.id === object.id)!.face = f;
-              })}>{title(f)}</button>
-            ))}
-          </div>
-        </>)}
-        <h2>{action ? 'Motion' : 'Add a motion at the playhead'}</h2>
-        <div className="choices">
-          {MOTIONS.map((m) => <button key={m.id} className={action?.motion === m.id ? 'on' : ''} onClick={() => pick(m.id)}>{m.label}</button>)}
+        <header><b>Camera</b><small>move</small></header>
+        <h2>Move</h2>
+        <div className="choices two">
+          {CAMERA_MOVES.map((m) => <button key={m.id} className={action.motion === m.id ? 'on' : ''} onClick={() => change((a, s) => setCameraMove(a, s, m.id))}>{m.label}</button>)}
         </div>
-        {action && timedStart !== undefined && (<>
-          <NumberField label="Starts at (s)" step={0.1} value={timedStart}
-            onChange={(v) => edit((s) => { const a = s.actions.find((x) => x.id === action.id)!; a.at += v - timedStart; })} />
-          <NumberField label="Lasts (s)" step={0.1} value={action.seconds}
-            onChange={(v) => edit((s) => { s.actions.find((x) => x.id === action.id)!.seconds = Math.max(0.1, v); })} />
-          {motion?.travel === 'goto' && (<>
-            <NumberField label="Go to X" value={action.toX ?? object.x} onChange={(v) => edit((s) => { s.actions.find((x) => x.id === action.id)!.toX = v; })} />
-            <NumberField label="Go to Y" value={action.toY ?? object.y} onChange={(v) => edit((s) => { s.actions.find((x) => x.id === action.id)!.toY = v; })} />
-            <button className="wide" onClick={() => seek(ts.start + timedStart + action.seconds)}>Show the end, then drag to set it</button>
-          </>)}
-          <button className="wide danger" onClick={() => { edit((s) => { s.actions = s.actions.filter((x) => x.id !== action.id); }); select({ type: 'object', id: object.id }); }}>Delete motion</button>
-        </>)}
-        <h2>Place</h2>
-        <NumberField label="Position X" value={object.x} onChange={(v) => edit((s) => { s.objects.find((o) => o.id === object.id)!.x = v; })} />
-        <NumberField label="Position Y" value={object.y} onChange={(v) => edit((s) => { s.objects.find((o) => o.id === object.id)!.y = v; })} />
-        <NumberField label="Size %" step={5} value={object.size * 100} onChange={(v) => edit((s) => { s.objects.find((o) => o.id === object.id)!.size = Math.max(5, v) / 100; })} />
-        <button className="wide" onClick={() => edit((s) => { const o = s.objects.find((x) => x.id === object.id)!; o.flip = !o.flip; })}>Flip left / right</button>
-        <div className="row">
-          <button onClick={() => edit((s) => { const i = s.objects.findIndex((o) => o.id === object.id); s.objects.push(...s.objects.splice(i, 1)); })}>To front</button>
-          <button onClick={() => edit((s) => { const i = s.objects.findIndex((o) => o.id === object.id); s.objects.unshift(...s.objects.splice(i, 1)); })}>To back</button>
-        </div>
-        <button className="wide danger" onClick={() => { edit((s) => { s.objects = s.objects.filter((o) => o.id !== object.id); s.actions = s.actions.filter((a) => a.target !== object.id); }); select(null); }}>Remove from scene</button>
+        {action.motion === 'camZoom' && (
+          <label className="field"><span>Look at</span>
+            <select value={action.focus ?? ''} onChange={(e) => change((a) => { if (e.target.value) a.focus = e.target.value; else delete a.focus; })}>
+              <option value="">The middle</option>
+              {scene.objects.map((o) => <option key={o.id} value={o.id}>{(lib.assets[o.asset]?.name ?? o.id) + (o.id !== o.asset ? ` (${o.id})` : '')}</option>)}
+            </select>
+          </label>
+        )}
+        {cameraMoveById(action.motion)?.zoom && (
+          <NumberField label="How close (%)" step={10} value={(action.zoom ?? cameraMoveById(action.motion)!.zoom!) * 100}
+            onChange={(v) => { if (v >= 100 && v <= 400) change((a) => { a.zoom = v / 100; }); }} />
+        )}
+        <NumberField label="Starts at (s)" step={0.1} value={start} onChange={(v) => change((a) => { a.at += v - start; })} />
+        <NumberField label="Lasts (s)" step={0.1} value={action.seconds} onChange={(v) => change((a) => { a.seconds = Math.max(0.1, v); })} />
+        <button className="wide" onClick={() => seek(ts.start + start + action.seconds - 0.01)}>Show the end</button>
+        <button className="wide danger" onClick={() => { edit((s) => { s.actions = s.actions.filter((x) => x.id !== action.id); }); select(null); }}>Delete camera move</button>
+        <p className="hint">{action.motion === 'camShake' ? 'After the shake the camera is where it was.' : 'The camera stays like this until its next move, or the end of the scene.'}
+          {action.motion === 'camZoom' && ' It follows a character that walks.'}</p>
       </aside>
     );
   }
+
+  if (object && lib.assets[object.asset]) return (
+    <ActionPanel store={store} lib={lib} ts={ts} timeline={timeline} time={time} objectId={object.id} action={action} select={select} play={play} onMaterials={onMaterials} />
+  );
 
   if (line) {
     const speakers = ['narrator', ...scene.objects.map((o) => o.id)];

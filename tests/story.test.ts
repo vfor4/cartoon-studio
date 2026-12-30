@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildTimeline, evaluate, loadLibrary, validateProject, type Project } from '../src/engine';
-import { addShot, buildStory, parseStory, setMotion, splitSentences, storyText } from '../src/studio/story';
+import { addShot, buildStory, parseStory, setGo, setMotion, splitSentences, storyText } from '../src/studio/story';
 
 const lib = await loadLibrary('public/library', async (p) => JSON.parse(readFileSync(p, 'utf8')));
 const demo = (): Project => JSON.parse(readFileSync('public/projects/demo.json', 'utf8'));
@@ -99,8 +99,9 @@ describe('building the timeline', () => {
     addShot(p, lib, s.id, s.lines[0].id, { object: 'muop' });
     addShot(p, lib, s.id, s.lines[0].id, { object: 'muop' });
     addShot(p, lib, s.id, s.lines[1].id, { asset: 'bread' });
-    expect(s.actions.map((x) => x.motion)).toEqual(['jump', 'jump', 'popIn']);
+    expect(s.actions.map((x) => [x.effect, x.go])).toEqual([['hop', undefined], ['hop', undefined], [undefined, 'appear']]);
     expect(s.actions[1].at).toBe(s.actions[0].seconds); // one after the other
+    expect(s.actions.map((x) => x.line)).toEqual([s.lines[0].id, s.lines[0].id, s.lines[1].id]);
     expect(validateProject(p, lib)).toEqual([]);
     const t = buildTimeline(p);
     for (let x = 0; x < t.duration; x += 0.5) evaluate(p, t, lib, x);
@@ -109,20 +110,22 @@ describe('building the timeline', () => {
   it('really moves on every walk', () => {
     const { project: p } = build(demo(), 'Tí: Một.\nTí: Hai.');
     const s = p.scenes[0];
-    for (const l of s.lines) { addShot(p, lib, s.id, l.id, { object: 'ti' }); setMotion(p, s.id, s.actions.at(-1)!.id, 'walkTo'); }
-    expect(s.actions.map((a) => a.toX)).toEqual([1520, 400]);
-    setMotion(p, s.id, s.actions[0].id, 'jump');
+    for (const l of s.lines) { addShot(p, lib, s.id, l.id, { object: 'ti' }); setGo(p, lib, s.id, s.actions.at(-1)!.id, 'to'); }
+    expect(s.actions.map((a) => [a.motion, a.toX])).toEqual([['walk', 1520], ['walk', 400]]);
+    setGo(p, lib, s.id, s.actions[0].id, '');
+    expect(s.actions[0]).toMatchObject({ motion: 'stand' });
     expect(s.actions[0].toX).toBeUndefined();
+    setMotion(p, s.id, s.actions[0].id, 'sit');
+    expect(s.actions[0]).toMatchObject({ motion: 'sit', seconds: 1.5 });
+    expect(validateProject(p, lib)).toEqual([]);
   });
 
-  it('can change only the face', () => {
+  it('can change only the feeling', () => {
     const { project: p } = build(demo(), 'Tí: Ơ!');
     const s = p.scenes[0];
     addShot(p, lib, s.id, s.lines[0].id, { object: 'ti' });
-    setMotion(p, s.id, s.actions[0].id, 'face');
-    s.actions[0].face = 'surprised';
-    expect(validateProject(p, lib)).toEqual([]);
+    setMotion(p, s.id, s.actions[0].id, 'surprised');
     const o = evaluate(p, buildTimeline(p), lib, 1).objects[0];
-    expect([o.face, o.x]).toEqual(['surprised', 700]);
+    expect([o.picture, o.x]).toEqual(['surprised', 700]);
   });
 });

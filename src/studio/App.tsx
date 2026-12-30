@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { buildTimeline, loadLibrary, missingSounds, playClips, sceneAt, soundClips, validateProject,
+import { buildTimeline, goesOut, loadLibrary, missingSounds, playClips, sceneAt, soundClips, validateProject,
   type AudioRef, type Buffers, type Library, type Project } from '../engine';
 import { StageRenderer } from '../engine/render';
 import { addObject, sceneOf, type Selection } from './editing';
@@ -11,6 +11,7 @@ import { MaterialsScreen, type VoiceTarget } from './MaterialsScreen';
 import { ScenesPanel } from './Panels';
 import { Properties } from './Properties';
 import { forgetProject, keepProject, keptProjects, openSaved } from './rescue';
+import { upgradeProject } from './upgrade';
 import { Stage } from './Stage';
 import { savedText, useDraft, useProject } from './store';
 import { StoryScreen } from './StoryScreen';
@@ -74,7 +75,10 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
   const [busy, setBusy] = useState(false);
   const timeline = useMemo(() => buildTimeline(project), [project]);
   const [time, setTime] = useState(3);
-  const [playing, setPlaying] = useState(false);
+  /** `until`: stops there. `run` starts it again when it is already playing. */
+  const [playback, setPlayback] = useState<{ until?: number; run: number } | null>(null);
+  const playing = playback !== null;
+  const stop = () => setPlayback(null);
   const [selection, select] = useState<Selection>(null);
   const [exporting, setExporting] = useState(false);
   const [message, setMessage] = useState(notice);
@@ -85,10 +89,11 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
 
   const now = Math.min(time, Math.max(0, timeline.duration - 0.001));
   const ts = sceneAt(timeline, now);
+  const selectedAction = selection?.type === 'action' ? selection.id : null;
   const selectedObject = selection?.type === 'object' ? selection.id
     : selection?.type === 'action' ? ts.scene.actions.find((a) => a.id === selection.id)?.target ?? null : null;
   const context = () => (audioContext.current ??= new AudioContext());
-  const seek = useCallback((t: number) => { setPlaying(false); setTime(Math.max(0, t)); }, []);
+  const seek = useCallback((t: number) => { setPlayback(null); setTime(Math.max(0, t)); }, []);
 
   // Decode any voice or music file that is not ready yet.
   useEffect(() => {
@@ -114,25 +119,36 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
   const clips = useMemo(() => soundClips(project, timeline), [project, timeline]);
   const heard = JSON.stringify([timeline.duration, clips.map((c) => [c, buffers.has(c.src)])]);
   useEffect(() => {
-    if (!playing) return;
-    const from = now;
+    if (!playback) return;
+    const from = now, end = Math.min(playback.until ?? Infinity, timeline.duration);
     const stopSound = playClips(context(), clips, buffers, from);
     const began = performance.now();
     let frame = requestAnimationFrame(function tick() {
       const t = from + (performance.now() - began) / 1000;
-      if (t >= timeline.duration) { setTime(timeline.duration - 0.001); setPlaying(false); return; }
+      if (t >= end) { setTime(end - 0.001); setPlayback(null); return; }
       setTime(t);
       frame = requestAnimationFrame(tick);
     });
     return () => { cancelAnimationFrame(frame); stopSound(); };
-  }, [playing, heard]);
+  }, [playback, heard]);
 
   const togglePlay = () => {
     if (!playing) {
       void context().resume();
       if (now >= timeline.duration - 0.1) setTime(0); // at the end: play from the start
     }
-    setPlaying(!playing);
+    setPlayback(playing ? null : { run: 0 });
+  };
+
+  /** Shows one action from its beginning to its end. */
+  const playAction = (p: Project, scene: string, action: string) => {
+    const s = buildTimeline(p).scenes.find((x) => x.scene.id === scene)!, a = s.actions.find((x) => x.id === action);
+    if (!a) return;
+    void context().resume();
+    const next = s.actions.filter((x) => x.target === a.target && x.start > a.start)[0]?.start ?? Infinity;
+    setTime(s.start + a.start);
+    // a little longer, to see how it ends
+    setPlayback((old) => ({ until: s.start + Math.min(a.start + a.seconds + (goesOut(a) ? 0 : 0.3), next, s.duration), run: (old?.run ?? 0) + 1 }));
   };
 
   useEffect(() => {
@@ -163,10 +179,10 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
     return s.start + Math.min(2.5, s.duration / 2);
   };
 
-  const addScene = () => {
+  const addScene = (background: string) => {
     const id = newId('s');
     store.change((p) => {
-      p.scenes.push({ id, name: `Scene ${p.scenes.length + 1}`, background: Object.keys(lib.backgrounds)[0],
+      p.scenes.push({ id, name: lib.backgrounds[background].name, background,
         objects: [], lines: [], actions: [] });
     });
     select(null);
@@ -175,7 +191,7 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
 
   const add = (asset: string) => {
     const next = structuredClone(project);
-    const id = addObject(next, lib, ts.scene.id, asset, 960, lib.assets[asset].type === 'puppet' ? 1000 : 900);
+    const id = addObject(next, ts.scene.id, asset, 960, lib.assets[asset].role === 'character' ? 1000 : 900);
     store.replace(next);
     select({ type: 'object', id });
   };
@@ -236,11 +252,13 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
 
   async function openProject(file: File) {
     try {
-      const { files = {}, materials: packed, ...next } = JSON.parse(await file.text());
-      let added: Material[];
+      const { files = {}, materials: packed, ...read } = JSON.parse(await file.text());
+      let next = read, added: Material[];
       try { added = await importMaterials(next, packed, materials, base); }
       catch (e) { return setMessage(`Cannot open this file: ${(e as Error).message}.`); }
-      const problems = validateProject(next, mergeLibrary(base, [...materials, ...added]));
+      const all = mergeLibrary(base, [...materials, ...added]);
+      next = upgradeProject(next, all);
+      const problems = validateProject(next, all);
       if (problems.length) return setMessage(`Cannot open this file. ${problems.slice(0, 3).join(' ')}`);
       for (const [key, url] of Object.entries(files)) await putAudio(key, fromDataUrl(url as string));
       setMessage('');
@@ -260,8 +278,8 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
           <input className="title" aria-label="Project title" value={project.title} onChange={(e) => store.change((p) => { p.title = e.target.value; })} />
         </div>
         <nav>
-          <button className={screen === 'materials' ? 'on' : ''} onClick={() => { setPlaying(false); setScreen('materials'); }}>1 · Materials</button>
-          <button className={screen === 'story' ? 'on' : ''} onClick={() => { setPlaying(false); setScreen('story'); }}>2 · Story</button>
+          <button className={screen === 'materials' ? 'on' : ''} onClick={() => { stop(); setScreen('materials'); }}>1 · Materials</button>
+          <button className={screen === 'story' ? 'on' : ''} onClick={() => { stop(); setScreen('story'); }}>2 · Story</button>
           <button className={screen === 'studio' ? 'on' : ''} onClick={() => setScreen('studio')}>3 · Studio</button>
         </nav>
         <div>
@@ -271,7 +289,7 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
           <button onClick={saveProject}>Save</button>
           <button onClick={() => { store.replace(structuredClone(demo)); setDraft(null); select(null); seek(3); }} title="Go back to the example story (Undo brings yours back)">Example</button>
           <button disabled title="Phase 3">Ask AI (later)</button>
-          <button className="export" onClick={() => { setPlaying(false); setExporting(true); }}>Export video (MP4)</button>
+          <button className="export" onClick={() => { stop(); setExporting(true); }}>Export video (MP4)</button>
         </div>
       </header>
       {message && <div className="message" role="alert">{message}<button onClick={() => setMessage('')}>×</button></div>}
@@ -297,14 +315,15 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
             setScreen('studio');
           }} />
       )}
-      {screen === 'studio' && <><div className="middle">
-        <ScenesPanel lib={lib} timeline={timeline} sceneId={ts.scene.id} onAdd={add} onAddScene={addScene} onMaterials={() => { setPlaying(false); setScreen('materials'); }}
+      {screen === 'studio' && <div className="desk"><div className="bench"><div className="middle">
+        <ScenesPanel lib={lib} timeline={timeline} sceneId={ts.scene.id} onAdd={add} onAddScene={addScene} onMaterials={() => { stop(); setScreen('materials'); }}
           onScene={(id) => { select(null); seek(sceneStart(id)); }} />
         <main>
           <div className="caption-row"><span>{sceneOf(project, ts.scene.id).name}</span><span>Preview · 16:9 · 1920×1080</span></div>
           <div className="fit">
             <Stage renderer={renderer} store={store} lib={lib} timeline={timeline} time={now} sceneId={ts.scene.id}
-              selectedObject={playing ? null : selectedObject} select={(s) => { setPlaying(false); select(s); }} locked={exporting} />
+              selectedObject={playing ? null : selectedObject} selectedAction={playing ? null : selectedAction} select={(s) => { stop(); select(s); }}
+              replay={(id) => playAction(store.project, ts.scene.id, id)} locked={exporting} />
           </div>
           <div className="transport">
             <button onClick={() => seek(0)} aria-label="Back to start">⏮</button>
@@ -312,17 +331,19 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
             <span>{now.toFixed(1)} / {timeline.duration.toFixed(1)} s</span>
           </div>
         </main>
-        <Properties store={store} lib={lib} ts={ts} timeline={timeline} time={now} selection={selection} select={select} seek={seek}
-          onVoice={async (lineId, file) => {
-            const audio = await addSound(file);
-            if (audio) store.change((p) => { sceneOf(p, ts.scene.id).lines.find((l) => l.id === lineId)!.audio = audio; });
-          }}
-          onMusic={async (file) => {
-            const audio = await addSound(file);
-            if (audio) store.change((p) => { p.music = { ...audio, volume: 0.25 }; });
-          }} />
       </div>
-      <Timeline store={store} lib={lib} timeline={timeline} time={now} seek={seek} selection={selection} select={select} /></>}
+      <Timeline store={store} lib={lib} timeline={timeline} time={now} seek={seek} scrub={(t) => { seek(t); if (selectedAction && selectedObject) select({ type: 'object', id: selectedObject }); }} selection={selection} select={select} />
+      </div>
+      <Properties store={store} lib={lib} ts={ts} timeline={timeline} time={now} selection={selection} select={select} seek={seek} play={playAction} onMaterials={() => { stop(); setScreen('materials'); }}
+        onVoice={async (lineId, file) => {
+          const audio = await addSound(file);
+          if (audio) store.change((p) => { sceneOf(p, ts.scene.id).lines.find((l) => l.id === lineId)!.audio = audio; });
+        }}
+        onMusic={async (file) => {
+          const audio = await addSound(file);
+          if (audio) store.change((p) => { p.music = { ...audio, volume: 0.25 }; });
+        }} />
+      </div>}
       {exporting && <ExportDialog project={project} timeline={timeline} lib={lib} renderer={renderer} buffers={buffers}
         onClose={() => setExporting(false)} />}
     </div>

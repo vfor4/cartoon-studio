@@ -2,30 +2,31 @@
 
 export type Vec = [number, number];
 
-export interface PartDef { x: number; y: number; w: number; h: number; pivot: Vec }
+/** One drawing of the whole body, without empty space around it. */
+export interface Picture {
+  image: string;
+  /** Its width and height in pixels. */
+  size: Vec;
+  /** Where the feet are, in pixels from the left side. The bottom is the ground. */
+  feet: number;
+  /** Its height next to the "stand" picture: 1 = the same, 0.8 = lower (sitting). */
+  tall: number;
+}
 
-/** A character made of separate pieces, like a paper doll. */
-export interface PuppetDef {
-  id: string; type: 'puppet'; name: string;
-  /** Height on the 1920x1080 stage at size 100%. */
+/**
+ * A character or a prop: a set of whole pictures. The name of a picture says what it shows:
+ * "stand" (every character has it), "sit", "wave", or your own word such as "eat-bread".
+ * "walk-1", "walk-2"... are shown one after the other.
+ */
+export interface AssetDef {
+  id: string; name: string;
+  role: 'character' | 'prop';
+  /** Height of "stand" on the 1920x1080 stage at size 100%. */
   height: number;
-  size: Vec; feet: Vec; faces: string[];
-  parts: Record<string, PartDef>;
-  /** Folder that holds parts/<name>.png (filled in by the loader). */
-  base?: string;
-  /** Or the address of each picture, for a character you uploaded. */
-  pictures?: Record<string, string>;
+  pictures: Record<string, Picture>;
+  /** Side pictures look to the right. "left" is for a set that was drawn the other way round. */
+  looks?: 'left';
 }
-
-/** A single picture: a prop, or a character without pieces. */
-export interface SpriteDef {
-  id: string; type: 'sprite'; name: string; image: string;
-  size: Vec; height: number; shadow: boolean;
-  /** Only decides where the Materials screen shows it. */
-  role?: 'character' | 'prop';
-}
-
-export type AssetDef = PuppetDef | SpriteDef;
 
 export interface Library {
   assets: Record<string, AssetDef>;
@@ -46,7 +47,8 @@ export interface SceneObject {
   x: number; y: number;
   size: number;
   flip: boolean;
-  face: string;
+  /** What it does at the start of the scene. Without it: "stand". */
+  start?: string;
 }
 
 /** One spoken sentence. Lines play one after another and set the timing of a scene. */
@@ -59,17 +61,38 @@ export interface Line {
   seconds?: number;
 }
 
+/** Where a character goes during an action. Without it: it stays where it is. */
+export type Go = 'to' | 'inLeft' | 'inRight' | 'appear' | 'outLeft' | 'outRight' | 'vanish';
+/** A small move of the whole picture. */
+export type Effect = 'none' | 'hop' | 'shake' | 'breathe' | 'tip';
+
+/**
+ * One block on the timeline: what somebody does, and where they go.
+ * The actions of one object never overlap: buildTimeline() puts them one after the other.
+ */
 export interface Action {
   id: string;
+  /** An object of the scene, or "camera". */
   target: string;
+  /** What we see: the name of a picture ("walk", "sit"), or a camera move. */
   motion: string;
   /** Start is counted from this line. Without a line it is counted from the scene start. */
   line?: string;
   at: number;
   seconds: number;
-  face?: string;
+  go?: Go;
+  /** The place to go to, or the place where an entrance ends. */
   toX?: number;
   toY?: number;
+  /** Without it the picture decides: a jump jumps, a walk has small steps. */
+  effect?: Effect;
+  /** Without it: the way it moves, or as before. */
+  look?: 'left' | 'right';
+  /** true = stays like this until the next action, false = goes back to what it did before. */
+  stay?: boolean;
+  /** Camera only: the object to look at (none = the middle), and how close. */
+  focus?: string;
+  zoom?: number;
 }
 
 export interface Scene {
@@ -82,7 +105,7 @@ export interface Scene {
 }
 
 export interface Project {
-  version: 1;
+  version: 2;
   title: string;
   fps: number;
   subtitles: boolean;

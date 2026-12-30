@@ -1,7 +1,7 @@
 # Cartoon Studio
 
-A small 2D cartoon studio that runs in the browser. Files go in (character parts,
-pictures, voice), an MP4 video comes out.
+A small 2D cartoon studio that runs in the browser. Files go in (character pictures,
+backgrounds, voice), an MP4 video comes out.
 
 ## Run it
 
@@ -17,20 +17,52 @@ Open the address it prints (usually http://localhost:5173) in Chrome or Edge.
 ## Use it
 
 1. Click a scene on the left.
-2. Drag a character or picture onto the stage.
-3. Click it, then pick a face or a motion on the right.
-4. On the timeline, drag a motion block to move it. Drag its right edge to make it longer.
-5. Click an orange voice block to change the text or add a voice file (WAV or MP3).
-6. Press **Export video (MP4)**.
+2. Drag a character or picture onto the stage and click it.
+3. On the right, press what it should do: **Walk**, **Sit**, **Wave**... It plays at once.
+   Press the next one: it comes after the first. Nothing is replaced.
+4. An action that goes somewhere shows a see-through copy. Drag the copy to the place where the action ends.
+5. **Come in** and **Go out** are for entering and leaving the picture. **Extra moves** are hop, shake, breathe and tip over.
+6. Click a block on the timeline to change it: what it does, where it goes, how long. Drag a block to change the order.
+   Drag its right edge to make it longer. Blocks of one character never overlap: the later ones wait.
+7. Click an orange voice block to change the text or add a voice file (WAV or MP3).
+8. On the timeline, press **+ move** next to Camera to add a zoom, a slow pan or a shake.
+   A zoom follows a character that walks. The camera stays there until its next move or the end of the scene.
+9. Press **Export video (MP4)**.
 
 Space = play/pause. Ctrl+Z = undo. Your work is kept in this browser; use **Save**
-to keep a file (voice and music included) and **Open** to load it again.
+to keep a file (pictures, voice and music included) and **Open** to load it again.
+
+## Make a character
+
+**One picture = one action.** Each picture shows the whole body. There are no body parts to cut.
+
+1. Open **1 · Materials** and press **+ New character**.
+2. Every box is one picture. Press **Copy prompt** on a box, give your image tool (Google Flow or another one)
+   one picture of your character, and paste the prompt.
+3. Drop all the pictures into the studio together. It takes away the plain background, finds the feet and sets the size.
+   Files called `stand`, `sit` or `walk-1` find their box. For other names the studio asks you what they show.
+
+| | Pictures |
+|---|---|
+| **Must have** | `stand` |
+| **Good start** | `talk`, `walk-1`, `walk-2`, `sit`, `wave`, `happy`, `sad` |
+| **More** | `run-1`, `run-2`, `jump`, `point`, `cheer`, `angry`, `surprised`, `laugh`, `crouch`, `lie`, `side`, `back` |
+| **Your own** | any name, for example `eat-bread` |
+
+Rules for each picture:
+
+- the whole body, from head to shoes, and the character only once
+- a plain background in one color (green `#00FF00` is best), or a transparent one; no shadow, no floor, no text
+- walking, running and pointing look **to the right** (the studio turns them around when needed)
+- `walk-1` and `walk-2` are shown one after the other. Add `walk-3`, `walk-4`... for a smoother walk
+
+Is a picture too big, too small or the wrong way round? Click it and use **Size** or **Turn to the other side**.
 
 ## Where things are
 
 | Folder | What is in it |
 |---|---|
-| `src/engine/` | The engine: project format, timing, motions, drawing, sound, export |
+| `src/engine/` | The engine: project format, timing, actions, drawing, sound, export |
 | `src/studio/` | The screen (React) |
 | `public/library/` | Characters, pictures, backgrounds |
 | `public/projects/demo.json` | The example video, as a project file |
@@ -54,16 +86,16 @@ Mướp: Meo!
 
 - `# Name` starts a scene. A line without a name is the narrator.
 - Press **Build the timeline**, then choose on the right what we see on each line, and add the voices.
+- Choose **Camera** under "Add what we see" to zoom, pan or shake.
 - You can change the text later. Lines you did not change keep their voice and motions.
 
 ## Add your own things
 
-Open **1 · Materials** and press an upload button:
+Open **1 · Materials**:
 
+- **Characters:** see "Make a character" above.
 - **Backgrounds:** best at 16:9 (1920×1080 or bigger). Other shapes lose their edges.
-- **Props and one-picture characters:** PNG or SVG with a transparent background.
-- **A character with moving arms and legs:** a folder with `character.json` and `parts/*.png`.
-  Copy `public/library/characters/ti/` to start. The studio lists what is wrong, if anything.
+- **Props:** PNG or SVG with a transparent background.
 - **Voices:** start the file name with the number of the line, for example `01_narrator.wav`.
 - **Music:** upload it, then press **Use**.
 
@@ -73,15 +105,14 @@ so it also opens on another computer.
 ### Built-in things (for everybody who runs the studio)
 
 - **A background:** put a 16:9 picture in `public/library/backgrounds/` and add one line in `public/library/library.json`.
-- **A simple picture** (animal, object): transparent PNG or SVG, one line under `sprites`.
-- **A character with moving arms and legs:** copy `public/library/characters/ti/`, replace the PNG parts,
-  change the positions and joint points in `character.json`, and add its path under `puppets`.
+- **A prop:** transparent PNG or SVG, one line under `props`.
+- **A character:** copy `public/library/characters/ti/`, put in your own pictures (transparent, without empty space around them),
+  change `character.json`, and add its path under `characters`.
 
 ## Not built yet
 
-- Sound effects, and setting the joints of a character with the mouse
-- Camera moves, more motions (phase 2)
+- Sound effects
 - A server to store files (Java / Spring Boot, phase 2)
 - Making a video from a prompt (phase 3)
 
-Mouths do not move with the voice (no lip sync) in this version.
+A character with a `talk` picture opens and closes the mouth while it speaks. It does not follow the sound (no lip sync).

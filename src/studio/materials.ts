@@ -1,38 +1,31 @@
 // Your own materials: checked when they come in, stored in this browser, and added to the built-in library.
-import { checkCharacter, type CharacterFile, type Library, type Project, type SpriteDef, type Vec } from '../engine';
+import { checkPictures, prop, type Library, type Picture as Drawing, type Project, type Vec } from '../engine';
 import { fromDataUrl, toDataUrl } from './files';
+import { upgradePacked } from './legacy';
+import { freeId } from './names';
 
 interface Base { id: string; name: string }
+/** One picture of a character. `fills` = how much of the uploaded picture the body filled, to compare sizes. */
+export type PictureFile = Omit<Drawing, 'image'> & { image: Blob; fills?: number };
 export type Material = Base & (
   | { kind: 'background'; image: Blob; size: Vec }
-  | { kind: 'sprite'; image: Blob; size: Vec; height: number; shadow: boolean; role: 'character' | 'prop' }
-  | { kind: 'puppet'; def: CharacterFile; pictures: Record<string, Blob> }
+  | { kind: 'sprite'; image: Blob; size: Vec; height: number }
+  | { kind: 'character'; height: number; pictures: Record<string, PictureFile> }
   | { kind: 'music'; src: string; seconds: number });
+
+export type Character = Extract<Material, { kind: 'character' }>;
 
 export const materialKey = (m: Material) => `${m.kind}:${m.id}`;
 
-// ---- names ----
-
-export const slug = (name: string) => name.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd')
-  .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'item';
-
-/** A readable id that nobody uses yet. The project file, and later the AI, use these ids. */
-export function freeId(name: string, taken: (id: string) => boolean): string {
-  const base = slug(name);
-  let id = base, n = 2;
-  while (id === 'narrator' || id in {} || taken(id)) id = `${base}-${n++}`;
-  return id;
-}
+// ---- library ----
 
 export const isTaken = (lib: Library, kind: Material['kind'], list: Material[]) => (id: string) =>
   kind === 'background' ? id in lib.backgrounds
     : kind === 'music' ? list.some((m) => m.kind === 'music' && m.id === id)
       : id in lib.assets;
 
-// ---- library ----
-
 const urls = new WeakMap<Blob, string>();
-function urlOf(blob: Blob): string {
+export function urlOf(blob: Blob): string {
   let url = urls.get(blob);
   if (!url) urls.set(blob, (url = URL.createObjectURL(blob)));
   return url;
@@ -43,12 +36,10 @@ export function mergeLibrary(base: Library, list: Material[]): Library {
   for (const m of list) {
     const { id, name } = m;
     if (m.kind === 'background') lib.backgrounds[id] = { id, name, image: urlOf(m.image) };
-    else if (m.kind === 'sprite') {
-      const { size, height, shadow, role } = m;
-      lib.assets[id] = { id, name, type: 'sprite', image: urlOf(m.image), size, height, shadow, role } satisfies SpriteDef;
-    } else if (m.kind === 'puppet') {
-      const pictures = Object.fromEntries(Object.entries(m.pictures).map(([part, blob]) => [part, urlOf(blob)]));
-      lib.assets[id] = { ...m.def, id, name, type: 'puppet', pictures };
+    else if (m.kind === 'sprite') lib.assets[id] = prop(id, name, urlOf(m.image), m.size, m.height);
+    else if (m.kind === 'character') {
+      lib.assets[id] = { id, name, role: 'character', height: m.height,
+        pictures: Object.fromEntries(Object.entries(m.pictures).map(([picture, { image, size, feet, tall }]) => [picture, { image: urlOf(image), size, feet, tall }])) };
     }
   }
   return lib;
@@ -90,32 +81,6 @@ export function spriteSize([w, h]: Vec): Vec {
   return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
 }
 
-/** Reads a character folder: character.json and parts/*.png. */
-export async function readCharacter(files: File[]): Promise<{ name: string; def: CharacterFile; pictures: Record<string, Blob> } | { problems: string[] }> {
-  const path = (f: File) => f.webkitRelativePath || f.name;
-  const found = files.filter((f) => f.name === 'character.json');
-  if (!found.length) return { problems: ['There is no character.json in this folder.'] };
-  if (found.length > 1) return { problems: ['There is more than one character.json. Pick the folder of one character.'] };
-  let json: unknown;
-  try { json = JSON.parse(await found[0].text()); } catch { return { problems: ['character.json is not correct JSON. Look for a missing comma or bracket.'] }; }
-
-  const root = path(found[0]).slice(0, -'character.json'.length) + 'parts/';
-  const pictures: Record<string, Blob> = {};
-  const sizes = new Map<string, Vec>();
-  const problems: string[] = [];
-  for (const f of files) {
-    if (!path(f).startsWith(root) || !f.name.endsWith('.png') || path(f) !== root + f.name) continue;
-    const part = f.name.slice(0, -4);
-    try { sizes.set(part, (await readPicture(f)).size); pictures[part] = f; }
-    catch { problems.push(`parts/${f.name} is not a picture this browser can read.`); sizes.set(part, [NaN, NaN]); }
-  }
-  const checked = checkCharacter(json, sizes);
-  problems.push(...checked.problems);
-  if (problems.length || !checked.file) return { problems };
-  const used = Object.fromEntries(Object.keys(checked.file.parts).map((part) => [part, pictures[part]]));
-  return { name: checked.name, def: checked.file, pictures: used };
-}
-
 /** Voice files are matched to lines by the number at the start: 01_narrator.wav is line 1. */
 export function matchVoices(names: string[], lines: number): { pairs: { file: number; line: number }[]; rest: string[] } {
   const pairs: { file: number; line: number }[] = [], rest: string[] = [];
@@ -132,15 +97,15 @@ export function matchVoices(names: string[], lines: number): { pairs: { file: nu
 type Packed = Record<string, unknown>;
 
 export async function pack(m: Material): Promise<Packed> {
-  if (m.kind === 'puppet') {
-    const pictures: Record<string, string> = {};
-    for (const [part, blob] of Object.entries(m.pictures)) pictures[part] = await toDataUrl(blob);
-    return { kind: m.kind, id: m.id, name: m.name, def: m.def, pictures };
+  if (m.kind === 'character') {
+    const pictures: Packed = {};
+    for (const [picture, { image, ...p }] of Object.entries(m.pictures)) pictures[picture] = { ...p, image: await toDataUrl(image) };
+    return { kind: m.kind, id: m.id, name: m.name, height: m.height, pictures };
   }
   if (m.kind === 'music') return { kind: m.kind, id: m.id, name: m.name, src: m.src, seconds: m.seconds };
   const image = await toDataUrl(m.image);
   if (m.kind === 'background') return { kind: m.kind, id: m.id, name: m.name, size: m.size, image };
-  return { kind: m.kind, id: m.id, name: m.name, size: m.size, height: m.height, shadow: m.shadow, role: m.role, image };
+  return { kind: m.kind, id: m.id, name: m.name, size: m.size, height: m.height, image };
 }
 
 function picture(url: unknown): Blob {
@@ -153,18 +118,18 @@ const positive = (v: unknown): v is number => typeof v === 'number' && Number.is
 function unpack(p: Packed): Material {
   const { id, name } = p;
   if (typeof id !== 'string' || typeof name !== 'string' || !id) throw new Error('a material has no name');
-  if (p.kind === 'puppet') {
-    const packed = Object.entries((p.pictures ?? {}) as Record<string, unknown>);
-    const { file, problems } = checkCharacter({ ...(p.def as object), name }, new Map(packed.map(([part]) => [part, null])));
-    if (!file) throw new Error(`character "${name}": ${problems[0]}`);
-    return { kind: 'puppet', id, name, def: file, pictures: Object.fromEntries(packed.filter(([part]) => file.parts[part]).map(([part, url]) => [part, picture(url)])) };
+  if (p.kind === 'character') {
+    const pictures = p.pictures as Record<string, Drawing & { fills?: number }>;
+    const problems = checkPictures(pictures);
+    if (problems.length || !positive(p.height)) throw new Error(`character "${name}": ${problems[0] ?? 'it has no height'}`);
+    return { kind: 'character', id, name, height: p.height, pictures: Object.fromEntries(Object.entries(pictures).map(([key, { image, size, feet, tall, fills }]) =>
+      [key, { image: picture(image), size, feet, tall, ...(positive(fills) ? { fills } : {}) }])) };
   }
   const size = p.size as Vec;
   if (!Array.isArray(size) || size.length !== 2 || !size.every(positive)) throw new Error(`"${name}" has no size`);
   if (p.kind === 'background') return { kind: 'background', id, name, size, image: picture(p.image) };
   if (p.kind === 'sprite' && positive(p.height)) {
-    return { kind: 'sprite', id, name, size: spriteSize(size), height: p.height, shadow: p.shadow === true,
-      role: p.role === 'character' ? 'character' : 'prop', image: picture(p.image) };
+    return { kind: 'sprite', id, name, size: spriteSize(size), height: p.height, image: picture(p.image) };
   }
   throw new Error(`"${name}" is of an unknown kind`);
 }
@@ -187,7 +152,7 @@ export async function importMaterials(project: Project, packed: unknown, list: M
   const add: Material[] = [];
   const renamed = { background: new Map<string, string>(), asset: new Map<string, string>() };
   for (const p of packed) {
-    const m = unpack(p as Packed);
+    const m = unpack(await upgradePacked(p as Packed));
     const key = await content(m);
     const kind = m.kind === 'background' ? 'background' : 'asset';
     let id = known.get(key);
@@ -225,7 +190,21 @@ async function run<T>(mode: IDBTransactionMode, work: (s: IDBObjectStore) => IDB
   } finally { db.close(); }
 }
 
-export const loadMaterials = (): Promise<Material[]> => run('readonly', (s) => s.getAll() as IDBRequest<Material[]>).catch(() => []);
+export async function loadMaterials(): Promise<Material[]> {
+  const stored: any[] = await run('readonly', (s) => s.getAll()).catch(() => []);
+  const isOld = (m: any) => m.kind === 'puppet' || (m.kind === 'sprite' && m.role === 'character');
+  const list: Material[] = stored.filter((m) => !isOld(m));
+  // Characters from before are made into the new kind once. The old record stays, in case something is wrong.
+  for (const old of stored.filter(isOld)) {
+    if (list.some((m) => m.kind === 'character' && m.id === old.id)) continue;
+    try {
+      const m = unpack(await upgradePacked(old));
+      list.push(m);
+      await storeMaterial(m);
+    } catch (e) { console.warn(`The old character "${old.name}" could not be changed`, e); }
+  }
+  return list;
+}
 
 /** Returns false when the browser did not store it. It then works only until the page is closed. */
 export async function storeMaterial(m: Material): Promise<boolean> {
@@ -235,4 +214,8 @@ export async function storeMaterial(m: Material): Promise<boolean> {
     return true;
   } catch { return false; }
 }
-export const dropMaterial = (m: Material) => run('readwrite', (s) => s.delete(materialKey(m))).catch(() => undefined);
+export async function dropMaterial(m: Material) {
+  // with its old record, or else it would come back
+  for (const key of [materialKey(m), ...(m.kind === 'character' ? [`puppet:${m.id}`, `sprite:${m.id}`] : [])])
+    await run('readwrite', (s) => s.delete(key)).catch(() => undefined);
+}

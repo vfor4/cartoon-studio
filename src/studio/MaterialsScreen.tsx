@@ -1,39 +1,25 @@
 // Screen 1: everything you can use in a video, and the buttons to add your own.
 import { useState, type ReactNode } from 'react';
-import { partPicture, type AssetDef, type Buffers, type Library, type Project, type PuppetDef } from '../engine';
-import { IMAGE_TYPES, freeId, isTaken, matchVoices, readCharacter, readPicture, slug, spriteSize, usedIn, type Material } from './materials';
+import type { AssetDef, Buffers, Library, Project } from '../engine';
+import { CharacterEditor } from './CharacterEditor';
+import { IMAGE_TYPES, isTaken, matchVoices, readPicture, spriteSize, usedIn, type Character, type Material } from './materials';
+import { freeId, slug } from './names';
 import { ConfirmButton } from './ConfirmButton';
 import { assetPicture } from './Panels';
 
 export interface VoiceTarget { scene: string; line: string }
 
-const PIECES = [['head', 'Head'], ['torso', 'Body'], ['arm_l', 'Left arm'], ['arm_r', 'Right arm'], ['leg_l', 'Left leg'], ['leg_r', 'Right leg']];
-const LAYERS = ['leg_l', 'leg_r', 'hips', 'arm_l', 'arm_r', 'torso', 'head'];
 const GROUPS = ['Characters', 'Backgrounds', 'Props (objects)', 'Voices', 'Music'] as const;
 type Group = (typeof GROUPS)[number];
+const NEW = '+new';
 const wide = (w: number, h: number) => Math.abs(w / h - 16 / 9) < 0.02;
 
-/** The whole character, put together from its pieces. */
-function WholePuppet({ def }: { def: PuppetDef }) {
-  const [w, h] = def.size;
-  return (
-    <div className="whole" style={{ aspectRatio: `${w} / ${h}` }}>
-      {LAYERS.map((layer) => {
-        const name = layer === 'head' ? `head_${def.faces[0]}` : layer;
-        const p = def.parts[name];
-        return p && <img key={layer} src={partPicture(def, name)} alt="" style={{
-          left: `${(p.x / w) * 100}%`, top: `${(p.y / h) * 100}%`, width: `${(p.w / w) * 100}%`, height: `${(p.h / h) * 100}%` }} />;
-      })}
-    </div>
-  );
-}
-
-function Upload({ label, accept, folder, onFiles, disabled }: {
-  label: string; accept?: string; folder?: boolean; disabled: boolean; onFiles: (files: File[]) => void;
+function Upload({ label, accept, onFiles, disabled }: {
+  label: string; accept?: string; disabled: boolean; onFiles: (files: File[]) => void;
 }) {
   return (
     <label className={`upload small ${disabled ? 'off' : ''}`}>{label}
-      <input type="file" multiple accept={accept} webkitdirectory={folder ? '' : undefined} disabled={disabled}
+      <input type="file" multiple accept={accept} disabled={disabled}
         onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) onFiles(files); }} />
     </label>
   );
@@ -57,15 +43,18 @@ export function MaterialsScreen({ lib, list, project, buffers, busy, save, remov
 }) {
   const [group, setGroup] = useState<Group>('Characters');
   const [shown, setShown] = useState('');
+  // stays the same when a new character is stored for the first time, so that its editor stays open
+  const [editing, setEditing] = useState('');
+  const open = (id: string) => { setShown(id); setEditing(`${id} ${Date.now()}`); setNotes(null); };
   const [notes, setNotes] = useState<{ title: string; items: string[] } | null>(null);
 
-  const isCharacter = (a: AssetDef) => a.type === 'puppet' || a.role === 'character';
+  const isCharacter = (a: AssetDef) => a.role === 'character';
   const characters = Object.values(lib.assets).filter(isCharacter);
   const props = Object.values(lib.assets).filter((a) => !isCharacter(a));
   const backgrounds = Object.values(lib.backgrounds);
   const music = list.filter((m) => m.kind === 'music');
   const lines = project.scenes.flatMap((s) => s.lines.map((line) => ({ scene: s, line })));
-  const character = characters.find((c) => c.id === shown) ?? characters[0];
+  const character = shown === NEW ? undefined : characters.find((c) => c.id === shown) ?? characters[0];
   const counts: Record<Group, number> = { Characters: characters.length, Backgrounds: backgrounds.length, 'Props (objects)': props.length,
     Voices: lines.length, Music: music.length };
 
@@ -73,7 +62,7 @@ export function MaterialsScreen({ lib, list, project, buffers, busy, save, remov
     list.find((m) => m.id === id && m.kind !== 'music' && (m.kind === 'background') === background);
   const note = (title: string, items: string[]) => setNotes(items.length ? { title, items } : null);
 
-  const addPictures = (files: File[], kind: 'background' | 'character' | 'prop') => work(async () => {
+  const addPictures = (files: File[], kind: 'background' | 'prop') => work(async () => {
     const add: Material[] = [], problems: string[] = [];
     for (const file of files) {
       try {
@@ -85,24 +74,21 @@ export function MaterialsScreen({ lib, list, project, buffers, busy, save, remov
           add.push({ ...base, kind: 'background', size: p.size });
           if (!wide(...p.size)) problems.push(`"${p.name}" was added. It is ${p.size[0]}×${p.size[1]}, not 16:9, so its edges are cut off.`);
         } else {
-          add.push({ ...base, kind: 'sprite', size: spriteSize(p.size), height: kind === 'character' ? 400 : 200, shadow: kind === 'character', role: kind as 'character' | 'prop' });
+          add.push({ ...base, kind: 'sprite', size: spriteSize(p.size), height: 200 });
           if (!p.transparent) problems.push(`"${p.name}" was added, but it has no transparent background. It will look like a box on the stage.`);
         }
       } catch (e) { problems.push((e as Error).message); }
     }
     if (add.length) await save(add);
-    if (kind === 'character' && add.length) setShown(add[0].id);
     note('Please check', problems);
   });
 
-  const addCharacter = (files: File[]) => work(async () => {
-    const c = await readCharacter(files);
-    if ('problems' in c) return note('This character was not added. Fix these things in the folder, then upload it again:', c.problems);
-    const id = freeId(c.name, isTaken(lib, 'puppet', list));
-    await save([{ kind: 'puppet', id, name: c.name, def: c.def, pictures: c.pictures }]);
-    setShown(id);
-    setNotes(null);
-  });
+  const createCharacter = async (name: string, pictures: Character['pictures']) => {
+    const c: Character = { kind: 'character', id: freeId(name, isTaken(lib, 'character', list)), name, height: 640, pictures };
+    await save([c]);
+    setShown(c.id);
+    return c;
+  };
 
   const addVoices = (files: File[]) => work(async () => {
     const { pairs, rest } = matchVoices(files.map((f) => f.name), lines.length);
@@ -167,42 +153,16 @@ export function MaterialsScreen({ lib, list, project, buffers, busy, save, remov
           <div className="notes" role="alert"><button onClick={() => setNotes(null)} aria-label="Close">×</button>
             <b>{notes.title}</b><ul>{notes.items.map((t, i) => <li key={i}>{t}</li>)}</ul></div>
         )}
-        {section('Characters', 'Easiest start: copy the folder public/library/characters/ti, change the pictures and character.json, then upload the folder.', <span>
-          <Upload label="Upload character folder" folder disabled={busy} onFiles={addCharacter} />
-          <Upload label="Upload one-picture character" accept={IMAGE_TYPES} disabled={busy} onFiles={(f) => addPictures(f, 'character')} />
-        </span>, <>
+        {section('Characters', 'You can make the pictures with Google Flow or another image tool. Press "Copy prompt" on an empty box, give the tool one picture of your character, and paste the prompt.',
+          <button className="primary" onClick={() => open(NEW)}>+ New character</button>, <>
           <div className="picker">
-            {characters.map((c) => <button key={c.id} className={c.id === character?.id ? 'on' : ''} onClick={() => setShown(c.id)}>
+            {characters.map((c) => <button key={c.id} className={c.id === character?.id ? 'on' : ''} onClick={() => open(c.id)}>
               <img src={assetPicture(lib, c.id)} alt="" />{c.name}</button>)}
+            {shown === NEW && <button className="on">New character</button>}
           </div>
-          {character && (
-            <div className="character">
-              <div className="portrait">
-                {character.type === 'puppet' ? <WholePuppet def={character} /> : <img src={character.image} alt="" />}
-                {character.type === 'puppet' && nameOf(own, character.name)}
-                {character.type === 'puppet' && own && deleteButton(own, usedIn(project, 'asset', character.id))}
-              </div>
-              {character.type === 'puppet' ? (
-                <div>
-                  <h3>A character = separate pieces, like a paper doll</h3>
-                  <p className="hint">Each piece is one PNG file with a transparent background. The studio moves the pieces to make motion.</p>
-                  <div className="pieces">{PIECES.map(([part, label]) => (
-                    <figure key={part}><img src={partPicture(character, part === 'head' ? `head_${character.faces[0]}` : part)} alt="" /><figcaption>{label}</figcaption></figure>
-                  ))}</div>
-                  <h3>Faces (swap to show feeling)</h3>
-                  <div className="pieces">{character.faces.map((f) => (
-                    <figure key={f}><img src={partPicture(character, `head_${f}`)} alt="" /><figcaption>{f[0].toUpperCase() + f.slice(1)}</figcaption></figure>
-                  ))}</div>
-                </div>
-              ) : (
-                <div>
-                  <h3>A character made of one picture</h3>
-                  <p className="hint">It can walk, jump and shake as a whole. It has no moving arms and no faces.</p>
-                  {spriteRow(character)}
-                </div>
-              )}
-            </div>
-          )}
+          <CharacterEditor key={editing} own={own?.kind === 'character' ? own : null} def={character ?? null}
+            project={project} busy={busy} work={work} onSave={(c) => save([c])} onCreate={createCharacter}
+            onRemove={() => { if (own) remove(own); open(''); }} onNotes={note} />
         </>)}
         <div className="cards">
           {section('Backgrounds', '1920×1080 or bigger · no characters inside',

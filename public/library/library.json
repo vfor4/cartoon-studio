@@ -1,8 +1,7 @@
 {
-  "puppets": ["characters/ti/character.json"],
-  "sprites": [
-    { "id": "muop", "name": "Mướp", "image": "characters/muop.svg", "size": [400, 360], "height": 250, "shadow": true, "role": "character" },
-    { "id": "bread", "name": "Bread", "image": "props/bread.svg", "size": [320, 140], "height": 100, "shadow": false }
+  "characters": ["characters/ti/character.json", "characters/muop/character.json"],
+  "props": [
+    { "id": "bread", "name": "Bread", "image": "props/bread.svg", "size": [320, 140], "height": 100 }
   ],
   "backgrounds": [
     { "id": "kitchen", "name": "Kitchen", "image": "backgrounds/kitchen.svg" },

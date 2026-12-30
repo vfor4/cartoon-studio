@@ -1,15 +1,14 @@
 // Left side: scenes and things you can put on the stage.
-import { partPicture, type Library, type Timeline } from '../engine';
+import { useState } from 'react';
+import type { Library, Timeline } from '../engine';
 
-export function assetPicture(lib: Library, id: string): string {
-  const def = lib.assets[id];
-  return def.type === 'puppet' ? partPicture(def, `head_${def.faces[0]}`) : def.image;
-}
+export const assetPicture = (lib: Library, id: string): string => lib.assets[id].pictures.stand.image;
 
 export function ScenesPanel({ lib, timeline, sceneId, onScene, onAddScene, onAdd, onMaterials }: {
   lib: Library; timeline: Timeline; sceneId: string;
-  onScene: (id: string) => void; onAddScene: () => void; onAdd: (asset: string) => void; onMaterials: () => void;
+  onScene: (id: string) => void; onAddScene: (background: string) => void; onAdd: (asset: string) => void; onMaterials: () => void;
 }) {
+  const [picking, setPicking] = useState(false);
   return (
     <aside className="left">
       <h2>Scenes</h2>
@@ -19,7 +18,16 @@ export function ScenesPanel({ lib, timeline, sceneId, onScene, onAddScene, onAdd
           <span>{i + 1} · {s.scene.name} · {Math.round(s.start)}–{Math.round(s.start + s.duration)}s</span>
         </button>
       ))}
-      <button className="dashed" onClick={onAddScene}>+ Add scene</button>
+      <button className="dashed" aria-expanded={picking} onClick={() => setPicking(!picking)}>{picking ? 'Cancel' : '+ Add scene'}</button>
+      {picking && (
+        <div className="backgrounds" role="group" aria-label="Background of the new scene">
+          <p className="hint">Choose the background:</p>
+          {Object.values(lib.backgrounds).map((b) => (
+            <button key={b.id} onClick={() => { setPicking(false); onAddScene(b.id); }}><img src={b.image} alt="" />{b.name}</button>
+          ))}
+          <button className="dashed" onClick={onMaterials}>+ Upload a background</button>
+        </div>
+      )}
       <h2>Drag onto stage</h2>
       <div className="assets">
         {Object.values(lib.assets).map((a) => (

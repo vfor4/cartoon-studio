@@ -1,174 +1,178 @@
 {
  "id": "ti",
- "type": "puppet",
  "name": "Tí",
  "height": 640,
- "size": [
-  660,
-  1290
- ],
- "feet": [
-  329,
-  1275
- ],
- "faces": [
-  "normal",
-  "happy",
-  "laugh",
-  "surprised",
-  "angry",
-  "sad"
- ],
- "parts": {
-  "leg_l": {
-   "x": 164,
-   "y": 950,
-   "w": 158,
-   "h": 325,
-   "pivot": [
-    254,
-    995
-   ]
+ "pictures": {
+  "stand": {
+   "file": "stand.webp",
+   "size": [
+    560,
+    1100
+   ],
+   "feet": 279,
+   "tall": 1
   },
-  "leg_r": {
-   "x": 334,
-   "y": 947,
-   "w": 159,
-   "h": 327,
-   "pivot": [
-    404,
-    995
-   ]
+  "happy": {
+   "file": "happy.webp",
+   "size": [
+    560,
+    1100
+   ],
+   "feet": 279,
+   "tall": 1
   },
-  "hips": {
-   "x": 193,
-   "y": 990,
-   "w": 271,
-   "h": 87,
-   "pivot": [
-    329,
-    1010
-   ]
+  "laugh": {
+   "file": "laugh.webp",
+   "size": [
+    560,
+    1100
+   ],
+   "feet": 279,
+   "tall": 1
   },
-  "arm_l": {
-   "x": 40,
-   "y": 705,
-   "w": 242,
-   "h": 320,
-   "pivot": [
-    239,
-    765
-   ]
+  "surprised": {
+   "file": "surprised.webp",
+   "size": [
+    560,
+    1100
+   ],
+   "feet": 279,
+   "tall": 1
   },
-  "forearm_l": {
-   "x": 40,
-   "y": 835,
-   "w": 156,
-   "h": 170,
-   "pivot": [
-    239,
-    765
-   ]
+  "angry": {
+   "file": "angry.webp",
+   "size": [
+    560,
+    1100
+   ],
+   "feet": 279,
+   "tall": 1
   },
-  "arm_r": {
-   "x": 375,
-   "y": 705,
-   "w": 242,
-   "h": 319,
-   "pivot": [
-    419,
-    765
-   ]
+  "sad": {
+   "file": "sad.webp",
+   "size": [
+    560,
+    1100
+   ],
+   "feet": 279,
+   "tall": 1
   },
-  "forearm_r": {
-   "x": 463,
-   "y": 835,
-   "w": 154,
-   "h": 170,
-   "pivot": [
-    419,
-    765
-   ]
+  "talk": {
+   "file": "talk.webp",
+   "size": [
+    560,
+    1100
+   ],
+   "feet": 279,
+   "tall": 1
   },
-  "torso": {
-   "x": 151,
-   "y": 635,
-   "w": 356,
-   "h": 399,
-   "pivot": [
-    329,
-    1010
-   ]
+  "walk-1": {
+   "file": "walk-1.webp",
+   "size": [
+    393,
+    736
+   ],
+   "feet": 200,
+   "tall": 1.003
   },
-  "head_normal": {
-   "x": 10,
-   "y": 10,
-   "w": 640,
-   "h": 693,
-   "pivot": [
-    329,
-    685
-   ]
+  "walk-2": {
+   "file": "walk-2.webp",
+   "size": [
+    434,
+    811
+   ],
+   "feet": 226,
+   "tall": 0.996
   },
-  "head_happy": {
-   "x": 10,
-   "y": 10,
-   "w": 641,
-   "h": 693,
-   "pivot": [
-    329,
-    685
-   ]
+  "run": {
+   "file": "run.webp",
+   "size": [
+    477,
+    711
+   ],
+   "feet": 254,
+   "tall": 0.969
   },
-  "head_laugh": {
-   "x": 10,
-   "y": 10,
-   "w": 641,
-   "h": 693,
-   "pivot": [
-    329,
-    685
-   ]
+  "jump": {
+   "file": "jump.webp",
+   "size": [
+    509,
+    686
+   ],
+   "feet": 260,
+   "tall": 0.934
   },
-  "head_surprised": {
-   "x": 10,
-   "y": 10,
-   "w": 643,
-   "h": 693,
-   "pivot": [
-    329,
-    685
-   ]
+  "sit": {
+   "file": "sit.webp",
+   "size": [
+    485,
+    647
+   ],
+   "feet": 274,
+   "tall": 0.881
   },
-  "head_angry": {
-   "x": 10,
-   "y": 10,
-   "w": 641,
-   "h": 693,
-   "pivot": [
-    329,
-    685
-   ]
+  "crouch": {
+   "file": "crouch.webp",
+   "size": [
+    349,
+    649
+   ],
+   "feet": 198,
+   "tall": 0.884
   },
-  "head_sad": {
-   "x": 10,
-   "y": 10,
-   "w": 641,
-   "h": 693,
-   "pivot": [
-    329,
-    685
-   ]
+  "bend": {
+   "file": "bend.webp",
+   "size": [
+    498,
+    630
+   ],
+   "feet": 168,
+   "tall": 0.858
   },
-  "eyes_closed": {
-   "x": 106,
-   "y": 398,
-   "w": 450,
-   "h": 138,
-   "pivot": [
-    329,
-    685
-   ]
+  "cheer": {
+   "file": "cheer.webp",
+   "size": [
+    546,
+    747
+   ],
+   "feet": 274,
+   "tall": 1.018
+  },
+  "wave": {
+   "file": "wave.webp",
+   "size": [
+    470,
+    749
+   ],
+   "feet": 268,
+   "tall": 1.02
+  },
+  "point": {
+   "file": "point.webp",
+   "size": [
+    497,
+    745
+   ],
+   "feet": 186,
+   "tall": 1.015
+  },
+  "side": {
+   "file": "side.webp",
+   "size": [
+    418,
+    808
+   ],
+   "feet": 225,
+   "tall": 0.993
+  },
+  "back": {
+   "file": "back.webp",
+   "size": [
+    410,
+    802
+   ],
+   "feet": 208,
+   "tall": 0.985
   }
  }
 }

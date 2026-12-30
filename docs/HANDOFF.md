@@ -6,25 +6,43 @@ Read this whole file before changing code. It sums up the chat in which the proj
 
 - A **studio / engine for making 2D cartoon videos**. The owner can provide characters, voices and stories.
 - Later: automate the work by prompting, so that a request ends in a video.
-- The owner is new to animation and studios. He is a Java developer (4 years).
-- He writes in simple English. **Answer in plain, simple English.**
+- The owner is new to animation and studios, and is a Java developer (4 years).
+- The owner writes in simple English. **Answer in plain, simple English.**
 
 > **Important:** we are building an **engine**, not one video. Files go in, a video comes out.
 > A new story or character should mean new files, not new code. Don't spend time making a demo film.
 
 ## 2. History
 
-1. The owner asked for a proposal, starting with a UI draft. He approved the screens: `docs/design/screens.png`.
-2. He approved the technical proposal (section 4).
-3. He sent 4 drawings of his character (parts sheet, full body, turnaround, expressions). They were cut into the parts in `public/library/characters/ti/`.
-4. He corrected course: build the engine, not a video.
-5. He said: based on the studio UI, start building what was proposed. **Phase 1 is now built** (section 3).
+1. The owner asked for a proposal, starting with a UI draft, and approved the screens: `docs/design/screens.png`.
+2. The owner approved the technical proposal (section 4).
+3. The owner sent drawings of the character. They were cut into body parts that turned at the joints (a paper doll).
+4. The owner corrected the course: build the engine, not a video.
+5. Phase 1, the Materials screen, the Story screen and the camera were built.
+6. 30 Dec 2026: the owner did not like the body parts ("not as good as Google Flow"), the uploads and the motion editor.
+   **All three were replaced** (section 3). Do not bring the body parts back.
 
 ## 3. Status (30 Dec 2026)
 
 Built:
-- Engine: project file, timing, motions, drawing, sound, MP4 export, validation.
-- Studio screen: scenes, drag onto stage, faces and motions, timeline (move/resize motion blocks), lines with voice files, music, subtitles, undo/redo, save/open, export.
+- Engine: project file, timing, actions, drawing, sound, MP4 export, validation.
+- Studio screen: scenes, drag onto stage, actions, timeline, lines with voice files, music, subtitles, undo/redo, save/open, export.
+
+**Characters are whole pictures** (30 Dec 2026):
+- One picture = one action. The list of standard pictures and the prompts for the image tool are in `src/studio/guide.ts`.
+- `cutout.ts` removes a plain background (it keeps white eyes on a white background), and refuses a photo or a picture with two characters.
+- `CharacterEditor.tsx` has a box for each picture. Unknown file names are asked about, never guessed.
+- The cat and bread are placeholder drawings. Tí uses 19 pictures made from the owner's drawings.
+
+**The action editor** (30 Dec 2026):
+- An action has three parts: what we see (`motion`), where it goes (`go`) and a small move (`effect`).
+- The actions of one object are a queue. `buildTimeline()` moves an action that would start too early, so two never overlap,
+  also when a voice gets shorter. `slotFor()` and `setQueue()` in `editing.ts` add and reorder.
+- Pressing an action adds it and plays it at once. The end place is a see-through copy on the stage that can be dragged.
+- The buttons stay in one place; the selected action is changed below them.
+
+**Older work still opens:** `upgrade.ts` changes version 1 projects, `legacy.ts` changes uploaded dolls and one-picture characters.
+The old record of an uploaded doll stays in the browser.
 
 Step 1 (safety) is also built:
 - A saved project that cannot be opened is kept in the browser, with buttons to download or delete it (`src/studio/rescue.ts`).
@@ -35,7 +53,7 @@ Step 1 (safety) is also built:
 Step 2 (Materials screen) is also built: upload, rename and delete backgrounds, props, characters, voices and music.
 - Uploads live in IndexedDB (`cartoon-studio-materials`) and are merged with the built-in library by `mergeLibrary()`.
 - A saved project file holds the materials it uses (`materials`) and its sounds (`files`). `importMaterials()` checks them on opening.
-- `checkCharacter()` in the engine lists everything wrong in a character folder. Joint points are still written by hand.
+- `checkPictures()` in the engine lists everything wrong in a set of pictures.
 - Backgrounds that are not 16:9 are cropped, never stretched.
 - Not built: sound effects (the engine has only one music track).
 
@@ -43,12 +61,20 @@ Step 3 (Story screen) is also built (`src/studio/story.ts`, `StoryScreen.tsx`):
 - The text is made from the project (`storyText`) and put back into it (`parseStory`, `buildStory`). There is no second copy of the story.
 - Building keeps voices, motions and places of lines that are the same or only a little changed. Undo brings everything back.
 - The shot list edits the project directly. Unknown names are asked about, never guessed.
-- New motion `face` changes only the face.
 - Checked in Chrome: a second video made from pasted text only, with an uploaded background and a test voice.
 
-Checked: 39 tests pass, the build works, export in headless Chromium gave a 1920×1080 30 fps H.264 + AAC MP4 (voice tested with a tone only), save/open works.
+Step 4 (camera) is also built:
+- `src/engine/camera.ts`: zoom in (follows an object), full view, slow pan left/right, shake. Pure, like the actions.
+- A camera move is an action with `target: "camera"`, and optional `focus` (object id) and `zoom` (1 to 4).
+  So the timeline, the story and undo handle it like any other action. No object may be called "camera".
+- The camera never shows anything outside the stage. If a scene's first move is a pan, the scene opens on the other side.
 
-Not checked: the owner has not tried it yet, no real voice file, no Safari or Firefox, and no download from the hosted try-out page.
+The owner decided on 30 Dec 2026: computer only for now, phones later.
+
+Checked: 78 tests pass, the build works. In headless Chrome: a new character from green pictures, every action button, the timeline,
+old projects and an old uploaded doll, save/open on an empty browser, and the export (1920×1080, H.264 + AAC, voice tested with a tone only).
+
+Not checked: real green pictures from Google Flow (only pictures made to look like them), a real voice file, Safari and Firefox.
 
 ```bash
 npm install
@@ -59,12 +85,12 @@ npm run build    # type check + production build
 
 ## 4. Decisions (keep these)
 
-- **Cut-out puppet** animation: transparent PNG parts that turn around pivot points.
-- **No lip sync** in version 1. A speaking character only moves its head a little.
+- **Whole pictures**, one for each action. No body parts, no joints. (Changed on 30 Dec 2026; before that it was a cut-out puppet.)
+- **No lip sync** in version 1. A speaking character opens and closes the mouth if it has a `talk` picture; without one it only moves a little.
 - **The voice sets the timing.** A 3.5 s voice file makes a 3.5 s line.
 - **One project JSON file** is the only source of truth. The screen edits it; later the AI writes it.
 - **One pure draw path:** same file + same time = same picture. No timers, CSS animation or random numbers in the engine. Preview and export share it.
-- **AI never draws.** It only writes project data, using characters, motions, faces and backgrounds that exist.
+- **AI never draws.** It only writes project data, using characters, actions and backgrounds that exist.
 
 | Job | Tool |
 |---|---|
@@ -85,14 +111,19 @@ src/engine/          no React here
   library.ts         loadLibrary()
   validate.ts        validateProject() -> list of problems
   timing.ts          buildTimeline(): lines and actions -> exact times
-  motions.ts         MOTIONS list
+  actions.ts         what a character can do (from its pictures), small moves
+  camera.ts          camera moves -> what part of the stage we see
   evaluate.ts        evaluate(project, timeline, lib, time) -> FrameState (pure)
   render.ts          StageRenderer: draws a FrameState with PixiJS
   sound.ts           play voice/music, mix it for export
   export.ts          exportMp4()
-src/studio/          React screen: App, Stage, Panels, Properties, Timeline, MaterialsScreen, StoryScreen,
-                     materials.ts (uploads), story.ts (text to timeline), rescue.ts (kept old projects),
-                     ExportDialog, editing.ts, store.ts (undo, autosave), files.ts
+src/studio/          React screen: App, Stage, Panels, Properties, ActionPanel, Timeline, MaterialsScreen,
+                     CharacterEditor, StoryScreen, ExportDialog
+  guide.ts           standard pictures, prompts, file names
+  cutout.ts          removes the background; characters.ts sets feet and size
+  editing.ts         the queue of actions; store.ts: undo, autosave
+  materials.ts       uploads; story.ts: text to timeline; files.ts: save and open
+  upgrade.ts         version 1 projects; legacy.ts: old characters; rescue.ts: projects that cannot be opened
 public/library/      characters, pictures, backgrounds, library.json
 public/projects/     demo.json (the example project)
 tests/               engine tests (Vitest)
@@ -109,12 +140,13 @@ Export calls the same steps for every frame and adds the mixed sound.
 ### Project (full example: `public/projects/demo.json`)
 
 ```json
-{ "version": 1, "title": "My video", "fps": 30, "subtitles": true,
+{ "version": 2, "title": "My video", "fps": 30, "subtitles": true,
   "scenes": [ {
     "id": "s1", "name": "Kitchen", "background": "kitchen",
-    "objects": [ { "id": "ti", "asset": "ti", "x": 700, "y": 1000, "size": 1, "flip": false, "face": "normal" } ],
+    "objects": [ { "id": "ti", "asset": "ti", "x": 700, "y": 1000, "size": 1, "flip": false } ],
     "lines":   [ { "id": "l1", "who": "ti", "text": "Thơm quá!", "seconds": 2 } ],
-    "actions": [ { "id": "a1", "target": "ti", "motion": "jump", "line": "l1", "at": 0, "seconds": 1.2, "face": "happy" } ]
+    "actions": [ { "id": "a1", "target": "ti", "motion": "walk", "go": "to", "toX": 1200, "toY": 1000, "line": "l1", "at": 0, "seconds": 1.8 },
+                 { "id": "a2", "target": "ti", "motion": "happy", "effect": "hop", "line": "l1", "at": 1.8, "seconds": 1.5 } ]
   } ] }
 ```
 
@@ -122,25 +154,26 @@ Export calls the same steps for every frame and adds the mixed sound.
 - `who` is `"narrator"` or an object id.
 - A line may have `audio: { src, name, seconds }`; then `seconds` comes from the file.
 - `action.at` counts from the start of `line`, or from the scene start if there is no `line`.
-- `walkTo` and `runTo` use `toX`, `toY`.
-- An object with a `walkIn` or `popIn` action is hidden until that action starts.
+- `motion` is the name of a picture, without its number: `walk` shows `walk-1`, `walk-2`... in turn.
+- `go`: `to`, `inLeft`, `inRight`, `appear`, `outLeft`, `outRight`, `vanish`. Without it: it stays where it is.
+  `toX`, `toY` is the place where `to`, `inLeft`, `inRight` or `appear` ends.
+- `effect`: `none`, `hop`, `shake`, `breathe`, `tip`. Without it the picture decides (a jump jumps, a walk has small steps).
+- `look`: `left` or `right`. Without it: the way it moves.
+- `stay`: true = stays like this until the next action. Without it: `ACTIONS` in `actions.ts` decides (sit stays, wave does not).
+- An object whose first action is a `go` that comes in is hidden until then. `start` on an object is the picture at the start of the scene.
 - Optional `music: { src, name, seconds, volume }` loops through the whole video.
 - Timing: 0.3 s before the first line, 0.35 s between lines, 0.5 s after the last one.
 
-Motions: `walkIn`, `walkTo`, `runTo`, `jump`, `wave`, `shake`, `popIn`, `breathe`, `face` (only the face changes), `hide` (shown as "Leave").
-**To add a motion, add one entry in `motions.ts`.** The screen shows it by itself.
+**A new action needs no code:** a character with the picture `eat-bread` gets the button "Eat bread".
+To give a name its own length or movement, add one entry in `ACTIONS` in `actions.ts`.
 
 ### Library
 
 - **Background:** 16:9 picture, one line under `backgrounds` in `library.json`.
-- **Sprite** (prop, or a character without parts): transparent PNG or SVG, one line under `sprites`.
-- **Puppet:** a folder with `character.json` and `parts/*.png`, listed under `puppets`.
-
-Puppet part names are fixed in `render.ts`, and all are needed:
-`leg_l, leg_r, hips, arm_l, arm_r, torso, head_<face>, eyes_closed, forearm_l, forearm_r`
-(`_l` = left side of the screen). `eyes_closed` is the blink. The forearms are drawn in front
-of the body only when an arm is raised. Each part has `x, y, w, h, pivot` in the pixels of
-the character's own canvas (`size`), with `feet` as the ground point.
+- **Prop:** transparent PNG or SVG, one line under `props`.
+- **Character:** a folder with `character.json` and the pictures, listed under `characters`.
+  Each picture has `file`, `size` (pixels), `feet` (pixels from the left; the bottom is the ground) and `tall` (height next to `stand`).
+  `stand` is needed. Side pictures look to the right; `"looks": "left"` is for a set that was drawn the other way round.
 
 The character name **"Tí" is a placeholder**. The cat, bread and backgrounds are placeholder drawings.
 
@@ -148,7 +181,8 @@ The character name **"Tí" is a placeholder**. The cat, bread and backgrounds ar
 
 1. The phone layout (under 880 px wide) was tested only in Chrome at phone size, not on a real phone.
    Video export on iPhone is not tested.
-2. Phones cannot drag from the list to the stage (tap adds it instead), and many cannot upload a character folder.
+2. Phones cannot drag from the list to the stage (tap adds it instead).
+3. A walk with two pictures looks simple. More pictures (`walk-3`, `walk-4`) make it smoother.
 
 The try-out page is a private claude.ai artifact: https://claude.ai/artifact/G91Bbjd5h63RH7vWEe7FLN
 To update it, run `npm run build` and publish the files in `dist/`. That page blocks `confirm()` and other
@@ -156,10 +190,10 @@ pop-up questions, so use `ConfirmButton` for deleting.
 
 ## 8. What to do next
 
-1. Let the owner try it with a real voice file, and fix what confuses him.
-2. Camera (zoom, slow pan; it has a timeline row in the design but is not built) and more motions.
-3. Spring Boot server for saving files.
-4. **AI by prompt:** the server sends Claude the request, the current project and the list of real assets and motions;
+1. Let the owner make a character with real pictures from Google Flow, add a real voice file, and fix what is confusing.
+   Later idea: short videos from Google Flow as actions, for smoother movement.
+2. Spring Boot server for saving files.
+3. **AI by prompt:** the server sends Claude the request, the current project and the list of real assets and actions;
    the answer is checked (same rules as `validateProject`); the screen shows the changes; nothing is saved until accepted.
 
 How to work: small steps, explain each one simply, run `npm test` and `npm run build` after changes.
