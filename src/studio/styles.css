@@ -10,7 +10,7 @@ button.primary { background: var(--blue); border-color: var(--blue); color: #fff
 button.export { background: var(--rust); border-color: var(--rust); color: #fff; font-weight: 600; }
 button.danger { color: #a4270f; }
 input, select, textarea { border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; background: #fff; min-width: 0; }
-.upload { display: block; text-align: center; }
+.upload { display: block; position: relative; text-align: center; }
 .upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .upload:focus-within { outline: 2px solid var(--blue); }
 .upload.small { display: inline-block; }
@@ -100,3 +100,44 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; paddi
   main { padding: 8px; }
   .field input, .field select { width: 92px; }
 }
+
+/* Materials screen */
+.materials { flex: 1; min-height: 0; display: grid; grid-template-columns: 186px minmax(0, 1fr); }
+.materials > nav { background: var(--card); border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+.materials > nav button { display: flex; justify-content: space-between; border-color: transparent; text-align: left; }
+.materials > nav button.on { border-color: transparent; }
+.groups { overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.card { background: var(--card); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+.card > header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.card > header span { display: flex; flex-wrap: wrap; gap: 6px; }
+.materials h3 { margin: 0; font-size: 13px; }
+.materials p { margin: 4px 0 8px; }
+.materials small { color: var(--soft); }
+.upload.off { opacity: .45; cursor: default; }
+.notes { background: #fff6e0; color: #6b4a00; border-radius: 10px; padding: 10px 14px; overflow-wrap: anywhere; }
+.notes > button { float: right; padding: 0 7px; }
+.notes ul { margin: 6px 0 0; padding-left: 18px; }
+.picker { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.picker button { display: flex; align-items: center; gap: 6px; }
+.picker img { width: 28px; height: 28px; object-fit: contain; }
+.character { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 16px; }
+.portrait { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.portrait > img { max-width: 100%; max-height: 260px; object-fit: contain; }
+.portrait input { width: 100%; text-align: center; }
+.whole { position: relative; height: 260px; max-width: 100%; }
+.whole img { position: absolute; }
+.pieces { margin-top: 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin-bottom: 10px; }
+.pieces figure { margin: 0; padding: 6px; background: var(--bg); border-radius: 8px; text-align: center; font-size: 11px; }
+.pieces img { height: 48px; max-width: 100%; object-fit: contain; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; align-items: start; }
+.item { display: flex; align-items: center; gap: 8px; padding: 6px; margin-bottom: 6px; background: var(--bg); border-radius: 8px; }
+.item > img { width: 52px; height: 40px; object-fit: contain; flex: none; }
+.item.tall > img { width: 107px; height: 60px; object-fit: cover; border-radius: 5px; }
+.item > span, .item > input:not([type=number]) { flex: 1; min-width: 0; }
+.item > input[type=number] { width: 62px; }
+.item button { padding: 4px 8px; font-size: 12px; }
+.voices > div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+.voices span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voices em { font-style: normal; font-weight: 600; flex: none; }
+.voices .ready { color: #1f7a3d; }
+.voices .missing { color: var(--rust); }

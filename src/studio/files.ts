@@ -1,5 +1,7 @@
 // Browser storage and files: voice files in IndexedDB, saving and opening.
 
+import type { Project } from '../engine';
+
 const DB = 'cartoon-studio', STORE = 'audio';
 const memory = new Map<string, Blob>(); // used when the browser refuses storage
 
@@ -49,16 +51,17 @@ export async function loadSound(src: string): Promise<AudioBuffer | null> {
   } catch { return null; }
 }
 
-/** A project file with its voice and music files inside. Text that is not JSON is kept as it is. */
-export async function projectFile(text: string): Promise<Blob> {
+/** A project file with its voices, music and your own materials inside. Text that is not JSON is kept as it is. */
+export async function projectFile(text: string, packMaterials: (p: Project) => Promise<unknown[]>): Promise<Blob> {
   const files: Record<string, string> = {};
-  let project: object;
+  let project: Project;
   try { project = JSON.parse(text); } catch { return new Blob([text], { type: 'application/json' }); }
   for (const [, key] of text.matchAll(/"idb:([^"]+)"/g)) {
     const blob = files[key] ? null : await getAudio(`idb:${key}`);
     if (blob) files[key] = await toDataUrl(blob);
   }
-  return new Blob([JSON.stringify({ ...project, files }, null, 1)], { type: 'application/json' });
+  const materials = await packMaterials(project);
+  return new Blob([JSON.stringify({ ...project, files, materials }, null, 1)], { type: 'application/json' });
 }
 
 export async function saveFile(filename: string, blob: Blob) {
@@ -72,11 +75,12 @@ export async function saveFile(filename: string, blob: Blob) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
-export const toDataUrl = (blob: Blob) => new Promise<string>((resolve) => {
-  const r = new FileReader();
-  r.onload = () => resolve(r.result as string);
-  r.readAsDataURL(blob);
-});
+export async function toDataUrl(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:${blob.type || 'application/octet-stream'};base64,${btoa(text)}`;
+}
 
 export function fromDataUrl(url: string): Blob {
   const [head, body] = url.split(',');

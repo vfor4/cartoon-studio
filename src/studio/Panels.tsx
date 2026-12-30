@@ -1,14 +1,14 @@
 // Left side: scenes and things you can put on the stage.
-import type { Library, PuppetDef, Timeline } from '../engine';
+import { partPicture, type Library, type Timeline } from '../engine';
 
 export function assetPicture(lib: Library, id: string): string {
   const def = lib.assets[id];
-  return def.type === 'puppet' ? `${def.base}/parts/head_${def.faces[0]}.png` : def.image;
+  return def.type === 'puppet' ? partPicture(def, `head_${def.faces[0]}`) : def.image;
 }
 
-export function ScenesPanel({ lib, timeline, sceneId, onScene, onAddScene, onAdd }: {
+export function ScenesPanel({ lib, timeline, sceneId, onScene, onAddScene, onAdd, onMaterials }: {
   lib: Library; timeline: Timeline; sceneId: string;
-  onScene: (id: string) => void; onAddScene: () => void; onAdd: (asset: string) => void;
+  onScene: (id: string) => void; onAddScene: () => void; onAdd: (asset: string) => void; onMaterials: () => void;
 }) {
   return (
     <aside className="left">
@@ -26,9 +26,10 @@ export function ScenesPanel({ lib, timeline, sceneId, onScene, onAddScene, onAdd
           <button key={a.id} draggable title="Drag to the stage, or click to add" onClick={() => onAdd(a.id)}
             onDragStart={(e) => e.dataTransfer.setData('asset', a.id)}>
             <img src={assetPicture(lib, a.id)} alt="" draggable={false} />
-            {(a as PuppetDef).name}
+            {a.name}
           </button>
         ))}
+        <button className="dashed" onClick={onMaterials} title="Add your own on the Materials screen">+ Add</button>
       </div>
     </aside>
   );

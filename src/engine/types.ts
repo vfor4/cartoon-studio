@@ -13,12 +13,16 @@ export interface PuppetDef {
   parts: Record<string, PartDef>;
   /** Folder that holds parts/<name>.png (filled in by the loader). */
   base?: string;
+  /** Or the address of each picture, for a character you uploaded. */
+  pictures?: Record<string, string>;
 }
 
 /** A single picture: a prop, or a character without pieces. */
 export interface SpriteDef {
   id: string; type: 'sprite'; name: string; image: string;
   size: Vec; height: number; shadow: boolean;
+  /** Only decides where the Materials screen shows it. */
+  role?: 'character' | 'prop';
 }
 
 export type AssetDef = PuppetDef | SpriteDef;

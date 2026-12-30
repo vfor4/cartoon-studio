@@ -30,7 +30,7 @@ export function Properties(props: PropsProps) {
   const line = selection?.type === 'line' ? scene.lines.find((l) => l.id === selection.id) : undefined;
   const edit = (fn: (s: typeof scene) => void) => store.change((p) => fn(sceneOf(p, scene.id)));
 
-  if (object) {
+  if (object && lib.assets[object.asset]) {
     const def = lib.assets[object.asset];
     const timedStart = action && ts.actions.find((a) => a.id === action.id)?.start;
     const motion = action && motionById(action.motion);

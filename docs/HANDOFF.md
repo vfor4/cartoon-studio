@@ -32,7 +32,14 @@ Step 1 (safety) is also built:
 - Missing character pictures are named in a message; the rest of the studio still opens.
 - Edits during playback change the sound and the length at once.
 
-Checked: 17 tests pass, the build works, export in headless Chromium gave a 1920×1080 30 fps H.264 + AAC MP4 (voice tested with a tone only), save/open works.
+Step 2 (Materials screen) is also built: upload, rename and delete backgrounds, props, characters, voices and music.
+- Uploads live in IndexedDB (`cartoon-studio-materials`) and are merged with the built-in library by `mergeLibrary()`.
+- A saved project file holds the materials it uses (`materials`) and its sounds (`files`). `importMaterials()` checks them on opening.
+- `checkCharacter()` in the engine lists everything wrong in a character folder. Joint points are still written by hand.
+- Backgrounds that are not 16:9 are cropped, never stretched.
+- Not built: sound effects (the engine has only one music track).
+
+Checked: 28 tests pass, the build works, export in headless Chromium gave a 1920×1080 30 fps H.264 + AAC MP4 (voice tested with a tone only), save/open works.
 
 Not checked: the owner has not tried it yet, no real voice file, no Safari or Firefox, and no download from the hosted try-out page.
 
@@ -76,7 +83,8 @@ src/engine/          no React here
   render.ts          StageRenderer: draws a FrameState with PixiJS
   sound.ts           play voice/music, mix it for export
   export.ts          exportMp4()
-src/studio/          React screen: App, Stage, Panels, Properties, Timeline,
+src/studio/          React screen: App, Stage, Panels, Properties, Timeline, MaterialsScreen,
+                     materials.ts (uploads), rescue.ts (kept old projects),
                      ExportDialog, editing.ts, store.ts (undo, autosave), files.ts
 public/library/      characters, pictures, backgrounds, library.json
 public/projects/     demo.json (the example project)
@@ -136,12 +144,11 @@ The character name **"Tí" is a placeholder**. The cat, bread and backgrounds ar
 ## 8. What to do next
 
 1. Let the owner try it with a real voice file, and fix what confuses him.
-2. **Materials screen:** upload backgrounds, sprites, characters and voices without editing files.
-3. **Story screen:** paste a story (one sentence = one line, `Name: text`), pick what happens per line, build the timeline.
+2. **Story screen:** paste a story (one sentence = one line, `Name: text`), pick what happens per line, build the timeline.
    Done when a second video needs no code changes.
-4. Camera (zoom, slow pan; it has a timeline row in the design but is not built) and more motions.
-5. Spring Boot server for saving files.
-6. **AI by prompt:** the server sends Claude the request, the current project and the list of real assets and motions;
+3. Camera (zoom, slow pan; it has a timeline row in the design but is not built) and more motions.
+4. Spring Boot server for saving files.
+5. **AI by prompt:** the server sends Claude the request, the current project and the list of real assets and motions;
    the answer is checked (same rules as `validateProject`); the screen shows the changes; nothing is saved until accepted.
 
 How to work: small steps, explain each one simply, run `npm test` and `npm run build` after changes.

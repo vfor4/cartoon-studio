@@ -5,6 +5,8 @@ import { StageRenderer } from '../engine/render';
 import { addObject, sceneOf, type Selection } from './editing';
 import { ExportDialog } from './ExportDialog';
 import { decodeSound, fromDataUrl, loadSound, newId, projectFile, putAudio, saveFile } from './files';
+import { importMaterials, loadMaterials, materialKey, materialsOf, mergeLibrary, pack, storeMaterial, dropMaterial, type Material } from './materials';
+import { MaterialsScreen, type VoiceTarget } from './MaterialsScreen';
 import { ScenesPanel } from './Panels';
 import { Properties } from './Properties';
 import { forgetProject, keepProject, keptProjects, openSaved } from './rescue';
@@ -13,7 +15,9 @@ import { savedText, useProject } from './store';
 import { Timeline } from './Timeline';
 
 interface Loaded {
-  lib: Library; renderer: StageRenderer; project: Project; demo: Project;
+  /** The built-in library, and your own materials. */
+  base: Library; materials: Material[];
+  renderer: StageRenderer; project: Project; demo: Project;
   /** Saved projects that could not be opened, newest last. */
   kept: string[];
   notice: string;
@@ -27,7 +31,9 @@ const readJson = async (path: string) => {
 
 let loading: Promise<Loaded> | null = null;
 async function load(): Promise<Loaded> {
-  const lib = await loadLibrary('library', readJson);
+  const base = await loadLibrary('library', readJson);
+  const materials = await loadMaterials();
+  const lib = mergeLibrary(base, materials);
   const demo = (await readJson('projects/demo.json')) as Project;
   const raw = savedText();
   const saved = openSaved(raw, lib);
@@ -44,7 +50,7 @@ async function load(): Promise<Loaded> {
     const more = renderer.problems.length - 3;
     notice = `${notice} Some pictures are missing and are not drawn. ${renderer.problems.slice(0, 3).join('; ')}${more > 0 ? `; and ${more} more` : ''}.`.trim();
   }
-  return { lib, demo, project: saved.project ?? demo, renderer, kept, notice };
+  return { base, materials, demo, project: saved.project ?? demo, renderer, kept, notice };
 }
 
 export function App() {
@@ -56,9 +62,13 @@ export function App() {
   return <Studio {...data} />;
 }
 
-function Studio({ lib, renderer, project: initial, demo, kept: keptAtStart, notice }: Loaded) {
+function Studio({ base, materials: stored, renderer, project: initial, demo, kept: keptAtStart, notice }: Loaded) {
   const store = useProject(initial);
   const { project } = store;
+  const [materials, setMaterials] = useState(stored);
+  const lib = useMemo(() => mergeLibrary(base, materials), [base, materials]);
+  const [screen, setScreen] = useState<'materials' | 'studio'>('studio');
+  const [busy, setBusy] = useState(false);
   const timeline = useMemo(() => buildTimeline(project), [project]);
   const [time, setTime] = useState(3);
   const [playing, setPlaying] = useState(false);
@@ -124,7 +134,7 @@ function Studio({ lib, renderer, project: initial, demo, kept: keptAtStart, noti
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input, textarea, select') || exporting) return;
+      if ((e.target as HTMLElement).closest('input, textarea, select') || exporting || screen !== 'studio') return;
       if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? store.redo() : store.undo(); }
     };
@@ -132,7 +142,7 @@ function Studio({ lib, renderer, project: initial, demo, kept: keptAtStart, noti
     return () => window.removeEventListener('keydown', key);
   });
 
-  async function addSound(file: File): Promise<AudioRef | null> {
+  async function addSound(file: File, tell = true): Promise<AudioRef | null> {
     try {
       const buffer = await decodeSound(await file.arrayBuffer());
       const key = newId('snd');
@@ -140,7 +150,7 @@ function Studio({ lib, renderer, project: initial, demo, kept: keptAtStart, noti
       setBuffers((old) => new Map(old).set(`idb:${key}`, buffer));
       return { src: `idb:${key}`, name: file.name, seconds: Math.round(buffer.duration * 100) / 100 };
     } catch {
-      setMessage(`"${file.name}" is not a sound file this browser can read.`);
+      if (tell) setMessage(`"${file.name}" is not a sound file this browser can read.`);
       return null;
     }
   }
@@ -167,13 +177,55 @@ function Studio({ lib, renderer, project: initial, demo, kept: keptAtStart, noti
     select({ type: 'object', id });
   };
 
-  const download = async (name: string, text: string) => {
-    try { await saveFile(name, await projectFile(text)); }
+  /** Loads the pictures first, so the stage never draws something it does not have. */
+  const showMaterials = async (next: Material[]) => {
+    await renderer.setLibrary(mergeLibrary(base, next));
+    setMaterials(next);
+  };
+  const saveMaterials = async (items: Material[]) => {
+    const keys = new Set(items.map(materialKey));
+    const old = new Map(items.map((m) => [materialKey(m), m]));
+    const known = new Set(materials.map(materialKey));
+    await showMaterials([...materials.map((m) => old.get(materialKey(m)) ?? m), ...items.filter((m) => !known.has(materialKey(m)))]);
+    const kept = await Promise.all(items.map(storeMaterial));
+    if (kept.includes(false)) setMessage(`The browser did not store ${keys.size > 1 ? 'all files' : 'this file'}. It works until you close the page. Press Save to keep your project with its files.`);
+  };
+  const removeMaterial = (m: Material) => work(async () => {
+    await dropMaterial(m);
+    await showMaterials(materials.filter((x) => x !== m));
+  });
+  const work = (job: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    job().catch((e) => setMessage(`That did not work: ${(e as Error).message ?? e}`)).finally(() => setBusy(false));
+  };
+
+  /** Adds voice files to lines. Returns the names of the files that could not be read. */
+  async function addVoices(items: { file: File; to: VoiceTarget }[]): Promise<string[]> {
+    const failed: string[] = [], ready: { to: VoiceTarget; audio: AudioRef }[] = [];
+    for (const { file, to } of items) {
+      const audio = await addSound(file, false);
+      if (audio) ready.push({ to, audio }); else failed.push(file.name);
+    }
+    if (ready.length) store.change((p) => {
+      for (const { to, audio } of ready) {
+        const line = p.scenes.find((s) => s.id === to.scene)?.lines.find((l) => l.id === to.line);
+        if (line) line.audio = audio;
+      }
+    });
+    return failed;
+  }
+
+  const packUsed = (p: Project) => Promise.all(materialsOf(p, materials).map(pack));
+  const download = async (name: string, text: string, packMaterials = packUsed) => {
+    try { await saveFile(name, await projectFile(text, packMaterials)); }
     catch (e) { setMessage(`Not saved: ${(e as Error).message ?? (e as { code?: string }).code}`); }
   };
   const saveProject = () => download('cartoon-project.json', JSON.stringify(project));
 
   const oldProject = kept[kept.length - 1];
+  // a damaged project may not even have scenes; its text is still worth keeping
+  const packOld = async (p: Project) => { try { return await packUsed(p); } catch { return []; } };
   const forget = () => {
     if (!window.confirm('Delete this old project from the browser? You cannot undo this.')) return;
     forgetProject(oldProject, localStorage);
@@ -182,12 +234,17 @@ function Studio({ lib, renderer, project: initial, demo, kept: keptAtStart, noti
 
   async function openProject(file: File) {
     try {
-      const { files = {}, ...next } = JSON.parse(await file.text());
-      const problems = validateProject(next, lib);
+      const { files = {}, materials: packed, ...next } = JSON.parse(await file.text());
+      let added: Material[];
+      try { added = await importMaterials(next, packed, materials, base); }
+      catch (e) { return setMessage(`Cannot open this file: ${(e as Error).message}.`); }
+      const problems = validateProject(next, mergeLibrary(base, [...materials, ...added]));
       if (problems.length) return setMessage(`Cannot open this file. ${problems.slice(0, 3).join(' ')}`);
       for (const [key, url] of Object.entries(files)) await putAudio(key, fromDataUrl(url as string));
+      setMessage('');
+      if (added.length) await saveMaterials(added);
       store.replace(next as Project);
-      select(null); seek(0.5); setMessage('');
+      select(null); seek(0.5);
     } catch {
       setMessage('Cannot open this file: it is not a project file.');
     }
@@ -200,9 +257,9 @@ function Studio({ lib, renderer, project: initial, demo, kept: keptAtStart, noti
           <input className="title" aria-label="Project title" value={project.title} onChange={(e) => store.change((p) => { p.title = e.target.value; })} />
         </div>
         <nav>
-          <button disabled title="Phase 2">1 · Materials</button>
+          <button className={screen === 'materials' ? 'on' : ''} onClick={() => { setPlaying(false); setScreen('materials'); }}>1 · Materials</button>
           <button disabled title="Phase 2">2 · Story</button>
-          <button className="on">3 · Studio</button>
+          <button className={screen === 'studio' ? 'on' : ''} onClick={() => setScreen('studio')}>3 · Studio</button>
         </nav>
         <div>
           <button onClick={store.undo} disabled={!store.canUndo}>Undo</button>
@@ -218,13 +275,18 @@ function Studio({ lib, renderer, project: initial, demo, kept: keptAtStart, noti
       {oldProject && !hideKept && (
         <div className="message kept" role="status">
           <span>An older project that could not be opened is kept safe in this browser.</span>
-          <button onClick={() => download('cartoon-project-old.json', oldProject)}>Download it</button>
+          <button onClick={() => download('cartoon-project-old.json', oldProject, packOld)}>Download it</button>
           <button onClick={forget}>Delete it</button>
           <button onClick={() => setHideKept(true)} aria-label="Hide for now">×</button>
         </div>
       )}
-      <div className="middle">
-        <ScenesPanel lib={lib} timeline={timeline} sceneId={ts.scene.id} onAdd={add} onAddScene={addScene}
+      {screen === 'materials' && (
+        <MaterialsScreen lib={lib} list={materials} project={project} buffers={buffers} busy={busy} work={work}
+          save={saveMaterials} remove={removeMaterial} onVoices={addVoices} readMusic={(file) => addSound(file, false)}
+          onMusic={(m) => store.change((p) => { p.music = { src: m.src, name: m.name, seconds: m.seconds, volume: p.music?.volume ?? 0.25 }; })} />
+      )}
+      {screen === 'studio' && <><div className="middle">
+        <ScenesPanel lib={lib} timeline={timeline} sceneId={ts.scene.id} onAdd={add} onAddScene={addScene} onMaterials={() => { setPlaying(false); setScreen('materials'); }}
           onScene={(id) => { select(null); seek(sceneStart(id)); }} />
         <main>
           <div className="caption-row"><span>{sceneOf(project, ts.scene.id).name}</span><span>Preview · 16:9 · 1920×1080</span></div>
@@ -248,7 +310,7 @@ function Studio({ lib, renderer, project: initial, demo, kept: keptAtStart, noti
             if (audio) store.change((p) => { p.music = { ...audio, volume: 0.25 }; });
           }} />
       </div>
-      <Timeline store={store} lib={lib} timeline={timeline} time={now} seek={seek} selection={selection} select={select} />
+      <Timeline store={store} lib={lib} timeline={timeline} time={now} seek={seek} selection={selection} select={select} /></>}
       {exporting && <ExportDialog project={project} timeline={timeline} lib={lib} renderer={renderer} buffers={buffers}
         onClose={() => setExporting(false)} />}
     </div>
