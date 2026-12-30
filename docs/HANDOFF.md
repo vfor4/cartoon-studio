@@ -39,7 +39,14 @@ Step 2 (Materials screen) is also built: upload, rename and delete backgrounds, 
 - Backgrounds that are not 16:9 are cropped, never stretched.
 - Not built: sound effects (the engine has only one music track).
 
-Checked: 28 tests pass, the build works, export in headless Chromium gave a 1920×1080 30 fps H.264 + AAC MP4 (voice tested with a tone only), save/open works.
+Step 3 (Story screen) is also built (`src/studio/story.ts`, `StoryScreen.tsx`):
+- The text is made from the project (`storyText`) and put back into it (`parseStory`, `buildStory`). There is no second copy of the story.
+- Building keeps voices, motions and places of lines that are the same or only a little changed. Undo brings everything back.
+- The shot list edits the project directly. Unknown names are asked about, never guessed.
+- New motion `face` changes only the face.
+- Checked in Chrome: a second video made from pasted text only, with an uploaded background and a test voice.
+
+Checked: 39 tests pass, the build works, export in headless Chromium gave a 1920×1080 30 fps H.264 + AAC MP4 (voice tested with a tone only), save/open works.
 
 Not checked: the owner has not tried it yet, no real voice file, no Safari or Firefox, and no download from the hosted try-out page.
 
@@ -83,8 +90,8 @@ src/engine/          no React here
   render.ts          StageRenderer: draws a FrameState with PixiJS
   sound.ts           play voice/music, mix it for export
   export.ts          exportMp4()
-src/studio/          React screen: App, Stage, Panels, Properties, Timeline, MaterialsScreen,
-                     materials.ts (uploads), rescue.ts (kept old projects),
+src/studio/          React screen: App, Stage, Panels, Properties, Timeline, MaterialsScreen, StoryScreen,
+                     materials.ts (uploads), story.ts (text to timeline), rescue.ts (kept old projects),
                      ExportDialog, editing.ts, store.ts (undo, autosave), files.ts
 public/library/      characters, pictures, backgrounds, library.json
 public/projects/     demo.json (the example project)
@@ -120,7 +127,7 @@ Export calls the same steps for every frame and adds the mixed sound.
 - Optional `music: { src, name, seconds, volume }` loops through the whole video.
 - Timing: 0.3 s before the first line, 0.35 s between lines, 0.5 s after the last one.
 
-Motions: `walkIn`, `walkTo`, `runTo`, `jump`, `wave`, `shake`, `popIn`, `breathe`, `hide` (shown as "Leave").
+Motions: `walkIn`, `walkTo`, `runTo`, `jump`, `wave`, `shake`, `popIn`, `breathe`, `face` (only the face changes), `hide` (shown as "Leave").
 **To add a motion, add one entry in `motions.ts`.** The screen shows it by itself.
 
 ### Library
@@ -139,16 +146,20 @@ The character name **"Tí" is a placeholder**. The cat, bread and backgrounds ar
 
 ## 7. Known problems (found by reading the code)
 
-1. Desktop only. It needs a window about 880 px wide or more.
+1. The phone layout (under 880 px wide) was tested only in Chrome at phone size, not on a real phone.
+   Video export on iPhone is not tested.
+2. Phones cannot drag from the list to the stage (tap adds it instead), and many cannot upload a character folder.
+
+The try-out page is a private claude.ai artifact: https://claude.ai/artifact/G91Bbjd5h63RH7vWEe7FLN
+To update it, run `npm run build` and publish the files in `dist/`. That page blocks `confirm()` and other
+pop-up questions, so use `ConfirmButton` for deleting.
 
 ## 8. What to do next
 
 1. Let the owner try it with a real voice file, and fix what confuses him.
-2. **Story screen:** paste a story (one sentence = one line, `Name: text`), pick what happens per line, build the timeline.
-   Done when a second video needs no code changes.
-3. Camera (zoom, slow pan; it has a timeline row in the design but is not built) and more motions.
-4. Spring Boot server for saving files.
-5. **AI by prompt:** the server sends Claude the request, the current project and the list of real assets and motions;
+2. Camera (zoom, slow pan; it has a timeline row in the design but is not built) and more motions.
+3. Spring Boot server for saving files.
+4. **AI by prompt:** the server sends Claude the request, the current project and the list of real assets and motions;
    the answer is checked (same rules as `validateProject`); the screen shows the changes; nothing is saved until accepted.
 
 How to work: small steps, explain each one simply, run `npm test` and `npm run build` after changes.

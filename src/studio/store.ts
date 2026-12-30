@@ -8,6 +8,17 @@ export function savedText(): string | null {
   try { return localStorage.getItem(KEY); } catch { return null; }
 }
 
+/** Story text that is not built into the project yet. */
+const STORY = 'cartoon-studio:story';
+export function useDraft() {
+  const [draft, set] = useState<string | null>(() => { try { return localStorage.getItem(STORY); } catch { return null; } });
+  const setDraft = useCallback((text: string | null) => {
+    set(text);
+    try { text === null ? localStorage.removeItem(STORY) : localStorage.setItem(STORY, text); } catch { /* storage is off */ }
+  }, []);
+  return [draft, setDraft] as const;
+}
+
 interface History { past: Project[]; now: Project; future: Project[] }
 
 export function useProject(initial: Project) {

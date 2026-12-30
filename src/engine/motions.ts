@@ -73,6 +73,7 @@ export const MOTIONS: Motion[] = [
   { id: 'breathe', label: 'Breathe', seconds: 2.4, apply: ({ t }, pose) => {
     pose.sy *= 1 + 0.015 * Math.sin((t * Math.PI * 2) / 2.4);
   } },
+  { id: 'face', label: 'New face', seconds: 0.5, apply: () => { /* only the face of the action changes */ } },
   { id: 'hide', label: 'Leave', seconds: 0.4, apply: ({ p }, pose) => {
     const s = Math.max(0.01, 1 - ease(clamp(p)));
     pose.sx *= s; pose.sy *= s;

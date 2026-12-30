@@ -141,3 +141,71 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; paddi
 .voices em { font-style: normal; font-weight: 600; flex: none; }
 .voices .ready { color: #1f7a3d; }
 .voices .missing { color: var(--rust); }
+
+/* Story screen */
+.story { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(280px, 1fr) minmax(0, 2.1fr); gap: 12px; padding: 14px; }
+.story .card { overflow-y: auto; }
+.story h3 { margin: 0 0 6px; font-size: 13px; }
+.story p { margin: 4px 0 8px; }
+.write { display: flex; flex-direction: column; gap: 6px; }
+.write textarea { flex: 1; min-height: 180px; width: 100%; resize: none; line-height: 1.8; }
+.write .field select { width: 160px; }
+.write button { flex: none; }
+.write .row { margin-top: 0; }
+.story .notes { margin-bottom: 8px; }
+.shot-row { display: grid; grid-template-columns: 34px 78px minmax(0, 1fr) minmax(0, 1.5fr) 84px; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--bg); }
+.shot-row > button { padding: 3px 0; }
+.shot-row.head { font-size: 11px; color: var(--soft); padding: 2px 0; border: 0; }
+.scene-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0 6px; border-bottom: 2px solid var(--ink); }
+.scene-head label { color: var(--soft); font-size: 12px; }
+.shot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 4px; }
+.shot select, .add { padding: 3px 4px; font-size: 12px; }
+.shot button { padding: 0 6px; border-color: transparent; color: var(--soft); }
+.add { border-style: dashed; color: var(--soft); max-width: 100%; }
+.voice-button { padding: 4px 6px; border-color: var(--rust); color: var(--rust); font-weight: 600; font-size: 12px; }
+.voice-button.ready { border-color: transparent; color: #1f7a3d; }
+.tip { background: #e7edfb; border-radius: 8px; padding: 8px 10px; font-weight: 600; font-size: 12px; }
+
+/* Phones: one column, and the page itself scrolls. Preview, timeline, properties, scenes. */
+@media (max-width: 880px) {
+  body { overflow-x: clip; }
+  input, select, textarea { font-size: 16px; } /* smaller makes an iPhone zoom in */
+  .studio { height: auto; min-height: 100%; min-width: 0; }
+  .top { padding: 8px 10px; }
+  .top > div { flex-wrap: wrap; }
+  .top nav { width: 100%; order: 1; }
+  .top nav button { flex: 1; padding: 8px 4px; }
+  .title { width: 190px; }
+  .middle { display: contents; }
+  .middle > main { order: 1; padding: 8px 10px; }
+  .timeline { order: 2; height: auto; overflow: visible; border-bottom: 1px solid var(--line); }
+  .labels { width: 92px; padding-left: 10px; }
+  .right { order: 3; border: 0; overflow: visible; border-bottom: 1px solid var(--line); }
+  .left { order: 4; border: 0; overflow: visible; }
+  .fit { flex: none; height: min(56.25vw, 70vh); }
+  .transport button, .choices button { min-height: 40px; }
+  .field input, .field select { width: 170px; }
+  .scene { display: inline-block; width: calc(50% - 4px); margin-right: 4px; }
+  .assets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+  .materials { display: block; }
+  .materials > nav { flex-direction: row; overflow-x: auto; border: 0; padding: 8px 10px; }
+  .materials > nav button { flex: none; gap: 6px; }
+  .groups { overflow: visible; padding: 10px; }
+  .card > header { flex-wrap: wrap; }
+  .character { grid-template-columns: minmax(0, 1fr); }
+  .cards { grid-template-columns: minmax(0, 1fr); }
+  .item > input[type=number] { width: 72px; }
+
+  .story { grid-template-columns: minmax(0, 1fr); padding: 10px; }
+  .story .card { overflow: visible; }
+  .write textarea { flex: none; height: 300px; }
+  .shot-row { grid-template: "n who voice" auto "says says says" auto "see see see" auto / 38px minmax(0, 1fr) auto; gap: 6px 8px; }
+  .shot-row.head { display: none; }
+  .shot-row > :nth-child(1) { grid-area: n; }
+  .shot-row > :nth-child(2) { grid-area: who; }
+  .shot-row > :nth-child(3) { grid-area: says; }
+  .shot-row > :nth-child(4) { grid-area: see; }
+  .shot-row > :nth-child(5) { grid-area: voice; }
+  .shot button { padding: 6px 12px; }
+}

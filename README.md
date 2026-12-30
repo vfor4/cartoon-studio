@@ -39,6 +39,23 @@ to keep a file (voice and music included) and **Open** to load it again.
 The engine draws a frame from the project file and a time, nothing else. So the
 preview and the exported video are the same picture.
 
+## Make a video from a story
+
+Open **2 · Story** and write or paste the text:
+
+```
+# Kitchen
+Sáng nay, Tí có một ổ bánh mì thật to.
+Tí: Thơm quá!
+
+# Yard
+Mướp: Meo!
+```
+
+- `# Name` starts a scene. A line without a name is the narrator.
+- Press **Build the timeline**, then choose on the right what we see on each line, and add the voices.
+- You can change the text later. Lines you did not change keep their voice and motions.
+
 ## Add your own things
 
 Open **1 · Materials** and press an upload button:
@@ -62,7 +79,6 @@ so it also opens on another computer.
 
 ## Not built yet
 
-- The Story screen (phase 2)
 - Sound effects, and setting the joints of a character with the mouse
 - Camera moves, more motions (phase 2)
 - A server to store files (Java / Spring Boot, phase 2)

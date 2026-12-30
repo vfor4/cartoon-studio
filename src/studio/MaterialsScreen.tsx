@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { partPicture, type AssetDef, type Buffers, type Library, type Project, type PuppetDef } from '../engine';
 import { IMAGE_TYPES, freeId, isTaken, matchVoices, readCharacter, readPicture, slug, spriteSize, usedIn, type Material } from './materials';
+import { ConfirmButton } from './ConfirmButton';
 import { assetPicture } from './Panels';
 
 export interface VoiceTarget { scene: string; line: string }
@@ -124,8 +125,8 @@ export function MaterialsScreen({ lib, list, project, buffers, busy, save, remov
   });
 
   const deleteButton = (m: Material, scenes: string[] = []) => (
-    <button className="danger" disabled={busy || scenes.length > 0} title={scenes.length ? `Used in: ${scenes.join(', ')}` : 'Delete from this browser'}
-      onClick={() => window.confirm(`Delete "${m.name}" from this browser? You cannot undo this.`) && remove(m)}>{scenes.length ? 'In use' : 'Delete'}</button>
+    <ConfirmButton label={scenes.length ? 'In use' : 'Delete'} disabled={busy || scenes.length > 0}
+      title={scenes.length ? `Used in: ${scenes.join(', ')}` : 'Delete from this browser'} onConfirm={() => remove(m)} />
   );
   const nameOf = (m: Material | undefined, name: string) => m
     ? <Edit label="Name" value={name} onSave={(v) => work(() => save([{ ...m, name: v }]))} />

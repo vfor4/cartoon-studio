@@ -3,6 +3,7 @@ import { buildTimeline, loadLibrary, missingSounds, playClips, sceneAt, soundCli
   type AudioRef, type Buffers, type Library, type Project } from '../engine';
 import { StageRenderer } from '../engine/render';
 import { addObject, sceneOf, type Selection } from './editing';
+import { ConfirmButton } from './ConfirmButton';
 import { ExportDialog } from './ExportDialog';
 import { decodeSound, fromDataUrl, loadSound, newId, projectFile, putAudio, saveFile } from './files';
 import { importMaterials, loadMaterials, materialKey, materialsOf, mergeLibrary, pack, storeMaterial, dropMaterial, type Material } from './materials';
@@ -11,7 +12,8 @@ import { ScenesPanel } from './Panels';
 import { Properties } from './Properties';
 import { forgetProject, keepProject, keptProjects, openSaved } from './rescue';
 import { Stage } from './Stage';
-import { savedText, useProject } from './store';
+import { savedText, useDraft, useProject } from './store';
+import { StoryScreen } from './StoryScreen';
 import { Timeline } from './Timeline';
 
 interface Loaded {
@@ -67,7 +69,8 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
   const { project } = store;
   const [materials, setMaterials] = useState(stored);
   const lib = useMemo(() => mergeLibrary(base, materials), [base, materials]);
-  const [screen, setScreen] = useState<'materials' | 'studio'>('studio');
+  const [screen, setScreen] = useState<'materials' | 'story' | 'studio'>('studio');
+  const [draft, setDraft] = useDraft();
   const [busy, setBusy] = useState(false);
   const timeline = useMemo(() => buildTimeline(project), [project]);
   const [time, setTime] = useState(3);
@@ -227,7 +230,6 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
   // a damaged project may not even have scenes; its text is still worth keeping
   const packOld = async (p: Project) => { try { return await packUsed(p); } catch { return []; } };
   const forget = () => {
-    if (!window.confirm('Delete this old project from the browser? You cannot undo this.')) return;
     forgetProject(oldProject, localStorage);
     setKept(kept.slice(0, -1));
   };
@@ -244,6 +246,7 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
       setMessage('');
       if (added.length) await saveMaterials(added);
       store.replace(next as Project);
+      setDraft(null);
       select(null); seek(0.5);
     } catch {
       setMessage('Cannot open this file: it is not a project file.');
@@ -258,7 +261,7 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
         </div>
         <nav>
           <button className={screen === 'materials' ? 'on' : ''} onClick={() => { setPlaying(false); setScreen('materials'); }}>1 · Materials</button>
-          <button disabled title="Phase 2">2 · Story</button>
+          <button className={screen === 'story' ? 'on' : ''} onClick={() => { setPlaying(false); setScreen('story'); }}>2 · Story</button>
           <button className={screen === 'studio' ? 'on' : ''} onClick={() => setScreen('studio')}>3 · Studio</button>
         </nav>
         <div>
@@ -266,7 +269,7 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
           <button onClick={store.redo} disabled={!store.canRedo}>Redo</button>
           <label className="upload small">Open<input type="file" accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; if (f) void openProject(f); e.target.value = ''; }} /></label>
           <button onClick={saveProject}>Save</button>
-          <button onClick={() => { store.replace(structuredClone(demo)); select(null); seek(3); }} title="Go back to the example story (Undo brings yours back)">Example</button>
+          <button onClick={() => { store.replace(structuredClone(demo)); setDraft(null); select(null); seek(3); }} title="Go back to the example story (Undo brings yours back)">Example</button>
           <button disabled title="Phase 3">Ask AI (later)</button>
           <button className="export" onClick={() => { setPlaying(false); setExporting(true); }}>Export video (MP4)</button>
         </div>
@@ -276,7 +279,7 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
         <div className="message kept" role="status">
           <span>An older project that could not be opened is kept safe in this browser.</span>
           <button onClick={() => download('cartoon-project-old.json', oldProject, packOld)}>Download it</button>
-          <button onClick={forget}>Delete it</button>
+          <ConfirmButton label="Delete it" onConfirm={forget} />
           <button onClick={() => setHideKept(true)} aria-label="Hide for now">×</button>
         </div>
       )}
@@ -284,6 +287,15 @@ function Studio({ base, materials: stored, renderer, project: initial, demo, kep
         <MaterialsScreen lib={lib} list={materials} project={project} buffers={buffers} busy={busy} work={work}
           save={saveMaterials} remove={removeMaterial} onVoices={addVoices} readMusic={(file) => addSound(file, false)}
           onMusic={(m) => store.change((p) => { p.music = { src: m.src, name: m.name, seconds: m.seconds, volume: p.music?.volume ?? 0.25 }; })} />
+      )}
+      {screen === 'story' && (
+        <StoryScreen store={store} lib={lib} buffers={buffers} busy={busy} work={work} draft={draft} setDraft={setDraft} onVoices={addVoices}
+          onShow={(scene, line) => {
+            const s = timeline.scenes.find((x) => x.scene.id === scene)!;
+            seek(s.start + s.lines.find((l) => l.id === line)!.start + 0.05);
+            select({ type: 'line', id: line });
+            setScreen('studio');
+          }} />
       )}
       {screen === 'studio' && <><div className="middle">
         <ScenesPanel lib={lib} timeline={timeline} sceneId={ts.scene.id} onAdd={add} onAddScene={addScene} onMaterials={() => { setPlaying(false); setScreen('materials'); }}

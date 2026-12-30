@@ -86,7 +86,7 @@ export function Timeline({ store, lib, timeline, time, seek, selection, select }
                     select({ type: 'action', id: a.id });
                   }}
                   onPointerMove={move} onPointerUp={() => (drag.current = null)}>
-                  {motionById(a.motion)?.label}
+                  {a.motion === 'face' && a.face ? a.face[0].toUpperCase() + a.face.slice(1) : motionById(a.motion)?.label}
                 </button>
               )))}
             </div>

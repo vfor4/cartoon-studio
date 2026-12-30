@@ -1,5 +1,5 @@
 // Right side: change whatever is selected.
-import { MOTIONS, motionById, type Library, type TimedScene } from '../engine';
+import { MOTIONS, lineSeconds, motionById, type Library, type TimedScene } from '../engine';
 import { addAction, sceneOf, type Selection } from './editing';
 import type { Store } from './store';
 
@@ -115,7 +115,7 @@ export function Properties(props: PropsProps) {
         </label>
         {line.audio
           ? <button className="wide" onClick={() => set((l) => { delete l.audio; })}>Remove voice</button>
-          : <NumberField label="Length (s)" step={0.1} value={line.seconds ?? 2} onChange={(v) => set((l) => { l.seconds = Math.max(0.5, v); })} />}
+          : <NumberField label="Length (s)" step={0.1} value={lineSeconds(line)} onChange={(v) => set((l) => { l.seconds = Math.max(0.5, v); })} />}
         <button className="wide danger" onClick={() => { edit((s) => {
           const timed = new Map(ts.actions.map((a) => [a.id, a.start]));
           s.lines = s.lines.filter((l) => l.id !== line.id);
